@@ -39,6 +39,8 @@ bool draw_help_bar(ui::List& l, const std::vector<ui4::Prompt>& items, float w, 
   const SceneDraw& sd = sc.scene();
   const int buttons = sc.node("ButtonBar/Buttons");
   if (buttons < 0) return false;
+  const int first_button = sd.find("HelpButton0", buttons);
+  if (first_button < 0) return false;
   sc.bindings().fit_text = false;
   const float s = h / 720.0f;
   const SceneFrame f = hud_frame(HudAnchor::kBottomLeft, w, h, s);
@@ -46,7 +48,7 @@ bool draw_help_bar(ui::List& l, const std::vector<ui4::Prompt>& items, float w, 
 
   std::vector<Glyph> glyphs;
   size_t item = 0;
-  float x = sd.at(sd.find("HelpButton0", buttons))[0] + (left_x_canvas - kFirstPill);
+  float x = sd.at(first_button)[0] + (left_x_canvas - kFirstPill);
   int slot = 0;
   for (; slot < 7; ++slot) {
     const int b = sd.find("HelpButton" + std::to_string(slot), buttons);
@@ -74,7 +76,9 @@ bool draw_help_bar(ui::List& l, const std::vector<ui4::Prompt>& items, float w, 
     ++item;
   }
   for (int rest = slot; rest < 7; ++rest) sc.hide(sd.find("HelpButton" + std::to_string(rest), buttons));
-  if (glyphs.empty()) return true;
+  // Returning true means this callback supplied the interactive button bar.
+  // If the scene has no usable button slots, let ui4::button_bar draw its fallback.
+  if (glyphs.empty()) return false;
   sc.draw(l, f, sc.node("ButtonBar"));
   for (const Glyph& g : glyphs) ui4::button_glyph(l, f.x(g.cx), f.y(g.cy), kGlyphR * s, g.button);
   return true;
