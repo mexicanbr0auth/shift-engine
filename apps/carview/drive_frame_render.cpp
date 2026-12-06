@@ -2357,9 +2357,12 @@ bool DriveSession::render_window_frame(uint64_t now, double frame_dt, bool menu_
             const bool vp_drs_avail =
                 !app.headless && !app.bench && host.active_graphics.scale >= 0 && drs_en_t &&
                 host.renderer.viewport_drs_supported();
+            // If viewport DRS cannot preserve the active post effects (e.g. Mali Balanced's
+            // FXAA/GTAO/fog path), the legacy target-scale controller needs GPU timestamps.
+            // Gate it on the actual DRS setting, not only low_preset; otherwise quality presets
+            // leave DRS enabled in settings but never collect the timings required to react.
             const bool legacy_drs =
-                !vp_drs_avail && !app.headless && !app.bench && host.active_graphics.scale >= 0 &&
-                ((drs_env_t && *drs_env_t == '1') || (drs_en_t && app.low_preset));
+                !vp_drs_avail && !app.headless && !app.bench && host.active_graphics.scale >= 0 && drs_en_t;
             const bool need_pass_ts = host.perf_overlay_open;
             const bool need_frame_ts = legacy_drs;
             if (!app.headless && !app.bench) {
@@ -2477,13 +2480,18 @@ bool DriveSession::render_window_frame(uint64_t now, double frame_dt, bool menu_
                 if (legacy_drs && gpu_ms > 0.05 && gpu_ms < 250.0) {
                   ++drs_frames_;
                   drs_ema_gpu_ms_ = (drs_frames_ == 1) ? gpu_ms : (drs_ema_gpu_ms_ * 0.92 + gpu_ms * 0.08);
-                  if (drs_frames_ > 60 && (drs_frames_ - drs_last_change_) >= 120) {
+                  // Start adapting after shader warm-up, then reconsider twice per second.
+                  // Strong overloads take a larger step so entry Mali devices do not spend
+                  // several seconds below target while the render targets are being rebuilt.
+                  if (drs_frames_ > 30 && (drs_frames_ - drs_last_change_) >= 30) {
                     const float cur_drs = host.renderer.drs_scale();
                     float next_drs = cur_drs;
-                    if (drs_ema_gpu_ms_ > budget_ms * 1.12 && cur_drs > 0.70f) {
+                    if (drs_ema_gpu_ms_ > budget_ms * 1.35 && cur_drs > 0.70f) {
+                      next_drs = std::max(0.70f, cur_drs - 0.10f);
+                    } else if (drs_ema_gpu_ms_ > budget_ms * 1.12 && cur_drs > 0.70f) {
                       next_drs = std::max(0.70f, cur_drs - 0.05f);
                     } else if (drs_ema_gpu_ms_ < budget_ms * 0.78 && cur_drs < 1.0f) {
-                      next_drs = std::min(1.0f, cur_drs + 0.05f);
+                      next_drs = std::min(1.0f, cur_drs + 0.025f);
                     }
                     if (std::fabs(next_drs - cur_drs) > 0.005f) {
                       host.renderer.set_drs_scale(next_drs);
