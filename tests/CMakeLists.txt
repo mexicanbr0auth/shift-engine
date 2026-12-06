@@ -781,3 +781,8 @@ if(ANDROID AND TARGET shift_volk)
   add_test(NAME mali_vulkan_probe COMMAND mali_vulkan_probe)
   set_tests_properties(mali_vulkan_probe PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+# Direct private-network multiplayer vehicle-state packet validation.
+add_executable(netplay_tests netplay_tests.cpp)
+target_link_libraries(netplay_tests PRIVATE shift_drive)
+add_test(NAME netplay_tests COMMAND netplay_tests)

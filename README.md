@@ -38,6 +38,10 @@ For Mali, rendering uses Android's system Vulkan loader and proprietary ARM driv
 
 See [MALI_COMPATIBILITY.md](MALI_COMPATIBILITY.md), [MALI_WORKAROUNDS.md](MALI_WORKAROUNDS.md), and [MALI_TEST_RESULTS.md](MALI_TEST_RESULTS.md) for the implementation notes, diagnostics, and test record.
 
+## Android multiplayer prototype
+
+A separate experimental protocol for direct private-network free roam is being developed for two Android phones connected to the same ZeroTier network. The current increment adds a versioned/checksummed vehicle-state codec and synthetic validation tests; it does **not** yet provide an in-game host/join flow or playable network sessions. See [ANDROID_MULTIPLAYER.md](docs/ANDROID_MULTIPLAYER.md) for status and the next integration steps.
+
 ## Bring your own disc
 
 This repository and its release packages contain **only independently written engine source code, tools, and compiled shaders**. They do **not** contain the game, extracted assets, executable modules, generated translations, or any copyrighted game data.
