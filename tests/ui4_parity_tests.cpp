@@ -984,10 +984,26 @@ void generate_screenshots(const std::filesystem::path& game_root, const std::fil
     rhs.rally_level = 4;
     rhs.rally_xp = 8200;
     rhs.selected = 1;
+    auto rally_item = [](int64_t id, const char* title, const char* badge, const char* status, int64_t prize,
+                         int target_class) {
+      carview::RallyHubItem item;
+      item.kind = carview::RallyHubItem::kChampionship;
+      item.event_id = id;
+      item.title = title;
+      item.class_badge = badge;
+      item.status_badge = status;
+      item.unlocked = true;
+      item.eligible = true;
+      item.cash_prize = prize;
+      item.target_class = target_class;
+      item.stages = 2;
+      item.stage_names = {"Stage 1", "Stage 2"};
+      return item;
+    };
     rhs.items = {
-        {carview::RallyHubItem::kChampionship, 1, "BEAUMONT RALLY", "B", "1ST", true, true, "", 20000, 4, {"Stage 1", "Stage 2"}},
-        {carview::RallyHubItem::kChampionship, 2, "RED ROCK DIRT CHALLENGE", "A", "NEW", true, true, "", 35000, 4, {"Stage 1", "Stage 2"}},
-        {carview::RallyHubItem::kChampionship, 3, "CLEAR SPRINGS FINALE", "S", "READY", true, true, "", 55000, 4, {"Stage 1", "Stage 2"}},
+        rally_item(1, "BEAUMONT RALLY", "B", "1ST", 20000, 4),
+        rally_item(2, "RED ROCK DIRT CHALLENGE", "A", "NEW", 35000, 4),
+        rally_item(3, "CLEAR SPRINGS FINALE", "S", "READY", 55000, 4),
     };
     rhs.tickets = int(rhs.items.size());
     carview::ui::List lsrh;
