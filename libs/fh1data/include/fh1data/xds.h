@@ -87,6 +87,11 @@ struct XdsBlocks {
 // Untiles every level of a 2D texture into linear blocks.
 bool extract_xds_blocks(std::span<const uint8_t> data, XdsBlocks& out, std::string* error);
 
+// Decode one tightly packed, linear BC1–BC5 level. The result uses Vulkan's
+// component defaults for BC4/5. Apply the source image's swizzle at sampling.
+bool decode_linear_bc_level(XdsBlockFormat format, uint32_t width, uint32_t height,
+                            std::span<const uint8_t> blocks, RgbaImage& out);
+
 // Colorado's world textures (WORLD-MATERIALS, "Layout and untiling"): the
 // .xds layout, but the last region (the packed tail, or the last level when
 // the chain stops before it) only as large as the tiled bytes its levels

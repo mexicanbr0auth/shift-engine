@@ -1045,6 +1045,41 @@ std::vector<uint8_t> xds_header(uint32_t format, uint32_t w, uint32_t h, uint32_
   return v;
 }
 
+void test_linear_bc_levels() {
+  using F = fh1::XdsBlockFormat;
+  fh1::RgbaImage image;
+  // BC1 transparent selector, including the final partial block of a 5x3 image.
+  const std::array<uint8_t, 16> bc1{0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                    0, 0xf8, 0, 0, 0, 0, 0, 0};
+  CHECK(fh1::decode_linear_bc_level(F::kBc1, 5, 3, bc1, image));
+  CHECK(image.width == 5 && image.height == 3 && image.rgba.size() == 60);
+  for (size_t i = 0; i < image.rgba.size(); i += 4) {
+    const bool edge = (i / 4) % 5 == 4;
+    CHECK(image.rgba[i] == (edge ? 255 : 0));
+    CHECK(image.rgba[i + 3] == (edge ? 255 : 0));
+  }
+  CHECK(fh1::decode_linear_bc_level(F::kBc1, 1, 1, std::span(bc1).last(8), image));
+  CHECK((image.rgba == std::vector<uint8_t>{255, 0, 0, 255}));
+  CHECK(!fh1::decode_linear_bc_level(F::kBc1, 5, 3, std::span(bc1).first(8), image));
+  CHECK(!fh1::decode_linear_bc_level(F::kBc1, 0, 1, {}, image));
+
+  // BC2/3 always use opaque four-color interpolation, with alpha supplied separately.
+  std::array<uint8_t, 16> explicit_alpha{0xa3, 0, 0, 0, 0, 0, 0, 0,
+                                          0, 0, 0, 0xf8, 0x0f, 0, 0, 0};
+  CHECK(fh1::decode_linear_bc_level(F::kBc2, 2, 1, explicit_alpha, image));
+  CHECK((image.rgba == std::vector<uint8_t>{170, 0, 0, 51, 170, 0, 0, 170}));
+  explicit_alpha[0] = 97;
+  CHECK(fh1::decode_linear_bc_level(F::kBc3, 1, 1, explicit_alpha, image));
+  CHECK((image.rgba == std::vector<uint8_t>{170, 0, 0, 97}));
+
+  // BC4's missing channels and BC5's normal-map XY match the compressed view's defaults.
+  const std::array<uint8_t, 16> xy{123, 56, 0, 0, 0, 0, 0, 0, 231, 44, 0, 0, 0, 0, 0, 0};
+  CHECK(fh1::decode_linear_bc_level(F::kBc4, 1, 1, std::span(xy).first(8), image));
+  CHECK((image.rgba == std::vector<uint8_t>{123, 0, 0, 255}));
+  CHECK(fh1::decode_linear_bc_level(F::kBc5, 1, 1, xy, image));
+  CHECK((image.rgba == std::vector<uint8_t>{123, 231, 0, 255}));
+}
+
 void test_xds_layout() {
   fh1::XdsHeader h;
   std::string error;
@@ -2260,6 +2295,7 @@ int main() {
   test_stringtables();
   test_vfont();
   test_xds_layout();
+  test_linear_bc_levels();
   test_xpr_cubemap();
   test_inflate();
   test_carbin_round_trip();

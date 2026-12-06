@@ -5,6 +5,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 #include "fh1data/bytes.h"
 
@@ -659,6 +660,43 @@ bool extract_xds_blocks(std::span<const uint8_t> data, XdsBlocks& out, std::stri
     out.levels.push_back(std::move(level));
   }
   return !out.levels.empty();
+}
+
+bool decode_linear_bc_level(XdsBlockFormat format, uint32_t width, uint32_t height,
+                            std::span<const uint8_t> blocks, RgbaImage& out) {
+  Kind kind;
+  size_t block_bytes = 16;
+  switch (format) {
+    case XdsBlockFormat::kBc1: kind = Kind::kDxt1; block_bytes = 8; break;
+    case XdsBlockFormat::kBc2: kind = Kind::kDxt3; break;
+    case XdsBlockFormat::kBc3: kind = Kind::kDxt5; break;
+    case XdsBlockFormat::kBc4: kind = Kind::kDxt5a; block_bytes = 8; break;
+    case XdsBlockFormat::kBc5: kind = Kind::kDxn; break;
+    default: return false;
+  }
+  if (!width || !height || uint64_t(width) * height > std::numeric_limits<size_t>::max() / 4) return false;
+  const uint32_t blocks_x = (width - 1) / 4 + 1;
+  const uint32_t blocks_y = (height - 1) / 4 + 1;
+  if (uint64_t(blocks_x) * blocks_y != blocks.size() / block_bytes || blocks.size() % block_bytes) return false;
+
+  RgbaImage decoded{width, height, std::vector<uint8_t>(size_t(width) * height * 4)};
+  for (uint32_t by = 0; by < blocks_y; ++by) {
+    for (uint32_t bx = 0; bx < blocks_x; ++bx) {
+      std::array<Texel, 16> texels;
+      decode_block(kind, blocks.data() + (size_t(by) * blocks_x + bx) * block_bytes, texels);
+      if (format == XdsBlockFormat::kBc4) {
+        for (auto& t : texels) t = {t[0], 0, 0, 255};
+      }
+      const uint32_t copy_width = std::min(4u, width - bx * 4);
+      const uint32_t copy_height = std::min(4u, height - by * 4);
+      for (uint32_t row = 0; row < copy_height; ++row) {
+        const size_t dst = (size_t(by * 4 + row) * width + bx * 4) * 4;
+        std::memcpy(decoded.rgba.data() + dst, texels.data() + row * 4, copy_width * 4);
+      }
+    }
+  }
+  out = std::move(decoded);
+  return true;
 }
 
 size_t xds_layout_bytes(const XdsHeader& h) {
