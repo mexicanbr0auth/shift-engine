@@ -6,6 +6,7 @@
 - `mali_vulkan_probe` passou. BC1–BC7 consultados foram rejeitados. R8, RG8, RGBA8 UNORM/SRGB e RGBA16F aceitam imagens 2D e cube com oito mips, transferência de destino e amostragem linear. Dimensão acima do limite foi rejeitada.
 - Os vetores sintéticos novos de BC1–BC5 passaram em ARM64/Termux. Incluem alpha explícito e interpolado, bloco parcial, mip 1×1, truncamento e canais de normal map. `spirv-val --target-env vulkan1.3` passou para 13 shaders de mundo/veículo/culling e `spirv-dis` confirmou as decorations esperadas.
 - O relatório de CI inclui JUnit, logs de compilação, cabeçalhos ELF, certificado e SHA-256. A varredura binária em CI cobre padrões, magics e código guest sem corpus retail. O confronto de fingerprints exige uma cópia local autorizada.
+- Observação do usuário no SM-A075M: aproximadamente 55–70 FPS com gráficos baixos. É uma medição reportada pelo usuário; cenário, duração, temperatura, resolução interna e frame-time ainda não foram registrados, então serve apenas como baseline inicial.
 
 ## Ainda dependem de execução com o jogo no aparelho
 
@@ -13,10 +14,10 @@ Instale a variante paralela e configure o jogo no launcher. O exemplo usa o ID p
 
 ```sh
 adb install -r shift-drive-mali-side-by-side.apk
-adb shell 'am start -S -n net.shiftengine.drive.mali/net.shiftengine.drive.SetupActivity --es driver mali-system --es env "SHIFT_MALI_DIAGNOSTICS=1;SHIFT_VALIDATION=1" --es bench_args "--no-save --preset mali-balanced --bench-scenario noon_cruise --bench-full-fx --bench-audio --seconds 45 --bench-warmup 5 --bench-json /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-noon.json --bench-csv /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-noon.csv"'
+adb shell 'am start -S -n net.shiftengine.drive.mali/net.shiftengine.drive.SetupActivity --es driver mali-system --es env "SHIFT_MALI_DIAGNOSTICS=1" --es bench_args "--no-save --preset low --bench-scenario noon_cruise --seconds 60 --bench-warmup 10 --bench-json /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-low-noon.json --bench-csv /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-low-noon.csv"'
 adb logcat -d -v threadtime -s MaliCompat ShiftEngine Vulkan > mali-logcat.txt
-adb pull /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-noon.json
-adb pull /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-noon.csv
+adb pull /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-low-noon.json
+adb pull /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-low-noon.csv
 adb exec-out screencap -p > mali-frame.png
 ```
 
