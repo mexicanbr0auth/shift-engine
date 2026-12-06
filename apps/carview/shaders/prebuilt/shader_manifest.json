@@ -4663,8 +4663,8 @@
       "name": "showroom.frag.wgsl",
       "source": "apps/carview/shaders/showroom.frag",
       "prebuilt_wgsl": "apps/carview/shaders/prebuilt/wgsl/showroom.frag.wgsl",
-      "bytes": 318580,
-      "sha256": "6f4a063a195f77cdf93b8e7723afecd373f82346c845858f642635b534b96c8b"
+      "bytes": 340347,
+      "sha256": "da261eab62ca022bed37f89eeea2144daf2e4cee960e144af5da2c569ca00749"
     },
     {
       "name": "showroom.vert.wgsl",
@@ -4677,8 +4677,8 @@
       "name": "showroom_opaque.frag.wgsl",
       "source": "apps/carview/shaders/showroom_opaque.frag",
       "prebuilt_wgsl": "apps/carview/shaders/prebuilt/wgsl/showroom_opaque.frag.wgsl",
-      "bytes": 268996,
-      "sha256": "32780e487547f29ff0f9b5ee150e7e76d704a4e11b7747a7bb60d58bc5c1c535"
+      "bytes": 287485,
+      "sha256": "7f4b58e6a0631ebbc310383ad0c17fca2b006023550e6301ca86685cbf13e8ce"
     },
     {
       "name": "skid.frag.wgsl",
