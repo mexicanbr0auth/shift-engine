@@ -11,7 +11,9 @@ Android/data/net.shiftengine.drive/files/play on the device.
     python tools/android-apk.py --validate-only
 
 ANDROID_HOME (else %LOCALAPPDATA%/Android/Sdk or ~/Android/Sdk) names the
-SDK; JAVA_HOME or the PATH gives javac and keytool.
+SDK; JAVA_HOME or the PATH gives javac and keytool. Set
+SHIFT_ANDROID_KEYSTORE, SHIFT_ANDROID_KEYSTORE_PASSWORD and (optionally)
+SHIFT_ANDROID_KEY_ALIAS to sign with a persistent key.
 """
 from __future__ import annotations
 
@@ -104,6 +106,7 @@ def validate_android_sources() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--build", type=Path)
+    ap.add_argument("--application-id", help="override the installed package ID for side-by-side testing")
     ap.add_argument("--out", type=Path, default=ROOT / "out" / "release")
     ap.add_argument("--turnip-dir", type=Path, help="optional folder containing libvulkan_freedreno.so")
     ap.add_argument("--validate-only", action="store_true", help="validate Android manifest and Java sources")
@@ -150,12 +153,22 @@ def main() -> int:
                 break
 
     a.out.mkdir(parents=True, exist_ok=True)
-    keystore = ROOT / "out" / "android" / "debug.keystore"
-    if not keystore.is_file():
-        keystore.parent.mkdir(parents=True, exist_ok=True)
-        run([java_tool("keytool"), "-genkeypair", "-keystore", keystore, "-storepass", "android", "-keypass",
-             "android", "-alias", "shiftdebug", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
-             "-dname", "CN=Shift Engine Debug"])
+    signing_path = os.environ.get("SHIFT_ANDROID_KEYSTORE")
+    if signing_path:
+        keystore = Path(signing_path)
+        if not keystore.is_file() or not os.environ.get("SHIFT_ANDROID_KEYSTORE_PASSWORD"):
+            raise SystemExit("android-apk: the configured signing keystore and password are required")
+        key_alias = os.environ.get("SHIFT_ANDROID_KEY_ALIAS", "shiftrelease")
+        store_pass = "env:SHIFT_ANDROID_KEYSTORE_PASSWORD"
+    else:
+        keystore = ROOT / "out" / "android" / "debug.keystore"
+        key_alias = "shiftdebug"
+        store_pass = "pass:android"
+        if not keystore.is_file():
+            keystore.parent.mkdir(parents=True, exist_ok=True)
+            run([java_tool("keytool"), "-genkeypair", "-keystore", keystore, "-storepass", "android", "-keypass",
+                 "android", "-alias", key_alias, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
+                 "-dname", "CN=Shift Engine Debug"])
 
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
@@ -177,6 +190,8 @@ def main() -> int:
             "--target-sdk-version", str(TARGET_API),
             "--auto-add-overlay",
         ]
+        if a.application_id:
+            link_cmd += ["--rename-manifest-package", a.application_id]
         if res_dir.is_dir() and any(res_dir.rglob("*")):
             compiled_res = t / "res.zip"
             run([tools / ("aapt2" + EXE), "compile", "--dir", res_dir, "-o", compiled_res])
@@ -241,8 +256,8 @@ def main() -> int:
         aligned = t / "aligned.apk"
         run([tools / ("zipalign" + EXE), "-P", "16", "-f", "4", base, aligned])
         apk = a.out / "shift-drive-arm64.apk"
-        run([tools / ("apksigner" + BAT), "sign", "--ks", keystore, "--ks-pass", "pass:android", "--ks-key-alias",
-             "shiftdebug", "--out", apk, aligned])
+        run([tools / ("apksigner" + BAT), "sign", "--ks", keystore, "--ks-pass", store_pass, "--ks-key-alias",
+             key_alias, "--out", apk, aligned])
         run([tools / ("apksigner" + BAT), "verify", apk])
     extras = []
     if bundled_hooks:

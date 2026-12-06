@@ -1,0 +1,170 @@
+name: Android ARM64 APK
+
+on:
+  push:
+    branches: [feature/mali-native-compat]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release-package:
+        type: boolean
+        default: false
+    secrets:
+      SHIFT_ANDROID_KEYSTORE_B64:
+        required: true
+      SHIFT_ANDROID_KEYSTORE_PASSWORD:
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 3
+
+jobs:
+  unit-tests:
+    name: Clean-room checks and renderer unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install host tools and SDL requirements
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake ninja-build ccache pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev \
+            libpulse-dev libdbus-1-dev libudev-dev spirv-tools
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ccache
+            build-tests/_deps/*-src
+          key: android-ci-linux-tests-${{ runner.os }}-${{ hashFiles('cmake/*.cmake') }}-${{ github.sha }}
+          restore-keys: android-ci-linux-tests-${{ runner.os }}-${{ hashFiles('cmake/*.cmake') }}-
+      - name: Validate sources and world shaders
+        run: |
+          python3 tools/check-provenance.py
+          python3 tools/android-apk.py --validate-only
+          python3 tools/benchmark.py --self-test
+          for shader in world_gpu.vert world_gpu.frag world_gpu_opaque.frag world_cull.comp tree_cull.comp; do
+            spirv-val --target-env vulkan1.3 "apps/carview/shaders/prebuilt/$shader.spv"
+          done
+      - name: Compile and run synthetic tests
+        run: |
+          set -o pipefail
+          mkdir -p ci-reports
+          cmake -S . -B build-tests -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSHIFT_BUILD_LAUNCHER=OFF -DSHIFT_BUILD_TOOLS=OFF -DSHIFT_BUILD_TESTS=ON \
+            -DSHIFT_ENABLE_RAY_TRACING=OFF -DSHIFT_EMBED_XMA2=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            2>&1 | tee ci-reports/test-configure.log
+          cmake --build build-tests --target fh1data_tests world_gpu_tests world_texture_lru_tests render_modern_tests \
+            2>&1 | tee ci-reports/test-build.log
+          ctest --test-dir build-tests -R '^(fh1data|world_gpu|world_texture_lru|render_modern)_tests$' \
+            --no-tests=error --output-on-failure --output-junit "$PWD/ci-reports/unit-tests.xml" \
+            2>&1 | tee ci-reports/ctest.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-unit-test-reports
+          path: ci-reports
+          if-no-files-found: ignore
+
+  apk:
+    name: Build and sign Android arm64-v8a
+    needs: [unit-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NDK_VERSION: 27.3.13750724
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK, NDK and build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake ninja-build ccache python3-numpy
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ccache
+            build-android/_deps/*-src
+          key: android-ci-arm64-${{ env.NDK_VERSION }}-${{ hashFiles('cmake/*.cmake') }}-${{ github.sha }}
+          restore-keys: android-ci-arm64-${{ env.NDK_VERSION }}-${{ hashFiles('cmake/*.cmake') }}-
+      - name: Compile Android arm64-v8a with API 29
+        run: |
+          set -o pipefail
+          mkdir -p ci-reports
+          cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
+            -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+            -DSHIFT_BUILD_LAUNCHER=OFF -DSHIFT_BUILD_TOOLS=OFF -DSHIFT_BUILD_TESTS=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            2>&1 | tee ci-reports/android-configure.log
+          cmake --build build-android --target carview 2>&1 | tee ci-reports/android-build.log
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" \
+            -h -l -d -n build-android/apps/carview/libmain.so > ci-reports/android-elf.txt
+      - name: Package and verify the signed APK
+        env:
+          SHIFT_ANDROID_KEYSTORE_B64: ${{ secrets.SHIFT_ANDROID_KEYSTORE_B64 }}
+          SHIFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SHIFT_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -o pipefail
+          test -n "$SHIFT_ANDROID_KEYSTORE_B64"
+          test -n "$SHIFT_ANDROID_KEYSTORE_PASSWORD"
+          umask 077
+          export SHIFT_ANDROID_KEYSTORE="$RUNNER_TEMP/shift-signing.p12"
+          trap 'rm -f -- "$SHIFT_ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$SHIFT_ANDROID_KEYSTORE_B64" | base64 --decode > "$SHIFT_ANDROID_KEYSTORE"
+          unset SHIFT_ANDROID_KEYSTORE_B64
+          python3 tools/android-apk.py --build build-android --out out/release \
+            2>&1 | tee ci-reports/android-package.log
+          python3 tools/android-apk.py --build build-android --out "$RUNNER_TEMP/shift-side-by-side" \
+            --application-id net.shiftengine.drive.mali 2>&1 | tee -a ci-reports/android-package.log
+          mv "$RUNNER_TEMP/shift-side-by-side/shift-drive-arm64.apk" out/release/shift-drive-mali-side-by-side.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging out/release/shift-drive-mali-side-by-side.apk \
+            > ci-reports/android-side-by-side-manifest.txt
+          grep -F "name='net.shiftengine.drive.mali'" ci-reports/android-side-by-side-manifest.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify out/release/shift-drive-mali-side-by-side.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs out/release/shift-drive-arm64.apk \
+            | tee ci-reports/android-signer.txt
+      - name: Check APK for guest code and game data markers
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/apk-contents" "$RUNNER_TEMP/empty-disc"
+          unzip -q out/release/shift-drive-arm64.apk -d "$RUNNER_TEMP/apk-contents"
+          /usr/bin/python3 tools/check-binary-content.py "$RUNNER_TEMP/apk-contents" \
+            --game-root "$RUNNER_TEMP/empty-disc" --cache "$RUNNER_TEMP/empty-content.npy" \
+            | tee ci-reports/android-binary-content.log
+          (cd out/release && sha256sum *.apk > SHA256SUMS.txt)
+          cat out/release/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Create official Android release archive
+        if: inputs.release-package
+        run: python3 tools/package.py --build build-android --platform android --out out/release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.release-package && 'release-android' || 'shift-drive-arm64' }}
+          if-no-files-found: error
+          path: |
+            out/release/*.apk
+            out/release/*.zip
+            out/release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-build-reports
+          path: ci-reports
+          if-no-files-found: ignore

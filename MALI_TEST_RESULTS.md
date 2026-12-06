@@ -1,0 +1,23 @@
+# Resultados e roteiro de testes Mali
+
+## Executados no SM-A075M
+
+- Android API 37, Mali-G57 MC2, `vendorID=0x13b5`, `deviceID=0x90930010`, `ARM_PROPRIETARY`, driver 54.1.0/r54p1. O probe usa diretamente `/system/lib64/libvulkan.so`.
+- `mali_vulkan_probe` passou. BC1–BC7 consultados foram rejeitados. R8, RG8, RGBA8 UNORM/SRGB e RGBA16F aceitam imagens 2D e cube com oito mips, transferência de destino e amostragem linear. Dimensão acima do limite foi rejeitada.
+- Os vetores sintéticos novos de BC1–BC5 passaram em ARM64/Termux. Incluem alpha explícito e interpolado, bloco parcial, mip 1×1, truncamento e canais de normal map. `spirv-val --target-env vulkan1.3` passou para 13 shaders de mundo/veículo/culling e `spirv-dis` confirmou as decorations esperadas.
+- O relatório de CI inclui JUnit, logs de compilação, cabeçalhos ELF, certificado e SHA-256. A varredura binária em CI cobre padrões, magics e código guest sem corpus retail. O confronto de fingerprints exige uma cópia local autorizada.
+
+## Ainda dependem de execução com o jogo no aparelho
+
+Instale a variante paralela e configure o jogo no launcher. O exemplo usa o ID paralelo e recebe resultados em arquivo local. Execute em uma sessão de teste sem salvar progresso.
+
+```sh
+adb install -r shift-drive-mali-side-by-side.apk
+adb shell 'am start -S -n net.shiftengine.drive.mali/net.shiftengine.drive.SetupActivity --es driver mali-system --es env "SHIFT_MALI_DIAGNOSTICS=1;SHIFT_VALIDATION=1" --es bench_args "--no-save --preset mali-balanced --bench-scenario noon_cruise --bench-full-fx --bench-audio --seconds 45 --bench-warmup 5 --bench-json /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-noon.json --bench-csv /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-noon.csv"'
+adb logcat -d -v threadtime -s MaliCompat ShiftEngine Vulkan > mali-logcat.txt
+adb pull /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-noon.json
+adb pull /sdcard/Android/data/net.shiftengine.drive.mali/files/mali-noon.csv
+adb exec-out screencap -p > mali-frame.png
+```
+
+Repita com `midnight_lights`, `cockpit_mirrors`, `race_pack`, `autoshow_studio`, `ui4_heavy` e `cold_boot_switch`. Compare capturas nas mesmas câmeras, com resolução, clima, horário e preset iguais, usando PanVK somente numa instalação de referência independente. No free roam, registre um trecho com água visível e avalie terreno, estradas, vegetação, construções, céu, sombras e interfaces. Use corrida e showroom para veículos, normais, alpha e reflexos. Colete uma sessão prolongada e repita um teste com cache quente e outro após limpar somente o cache de texturas. Retorne JSON/CSV, capturas e logcat. FPS médio, 1% low, frame time, tempo de carregamento, RSS e VMA são registrados pelo benchmark. Nenhum desses números foi inferido a partir do probe.

@@ -115,46 +115,11 @@ jobs:
           path: out/release/*.zip
 
   android:
-    name: Package Android (arm64 APK)
     needs: [hygiene]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Install Ninja and Android SDK/NDK components
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q cmake ninja-build
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
-          if [ -n "${ANDROID_NDK_LATEST_HOME:-}" ] && [ -d "$ANDROID_NDK_LATEST_HOME" ]; then
-            NDK_DIR="$ANDROID_NDK_LATEST_HOME"
-          else
-            "$SDKMANAGER" --install "ndk;27.2.12479018" > /dev/null
-            NDK_DIR="$ANDROID_HOME/ndk/27.2.12479018"
-          fi
-          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
-      - name: Configure and build Android arm64 libmain.so
-        run: |
-          cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-29 \
-            -DSHIFT_BUILD_LAUNCHER=OFF
-          cmake --build build-android --target carview -j "$(nproc)"
-      - name: Build APK and package release archive
-        run: |
-          python3 tools/android-apk.py --build build-android --out out/release
-          python3 tools/package.py --build build-android --platform android --out out/release
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-android
-          path: |
-            out/release/*.zip
-            out/release/shift-drive-arm64.apk
+    uses: ./.github/workflows/android-arm64.yml
+    with:
+      release-package: true
+    secrets: inherit
 
   publish:
     name: Checksums & publish release

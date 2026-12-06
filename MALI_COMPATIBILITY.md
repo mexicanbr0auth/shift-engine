@@ -1,0 +1,34 @@
+# Vulkan nativo ARM Mali
+
+Base upstream `8f71c68dae925f8816ffc3bda17745c6673e2d34`, mantida com o histórico e a licença GPL-3.0-or-later. O fork usa `origin = mexicanbr0auth/shift-engine` e `upstream = arcanite24/shift-engine`.
+
+## Caminho gráfico
+
+- O Android carrega o Vulkan do sistema. A preferência **System Vulkan — Mali Optimized** seleciona esse loader e exibe as propriedades da GPU e do driver no launcher. A verificação prévia impede que uma configuração Turnip antiga seja aplicada à GPU ARM. O renderer identifica o driver proprietário com `vendorID=0x13b5` e `VK_DRIVER_ID_ARM_PROPRIETARY`, registra `deviceID` e `driverVersion`, e consulta as capacidades selecionadas.
+- `renderer_device.cpp` cria instância, seleciona a GPU e a fila com apresentação e habilita as features Vulkan. `libs/rhi` fornece abstrações Vulkan e VMA para recursos e passes modernos. O caminho legado de texturas de carview usa Vulkan diretamente, inclusive no streaming FH1.
+- `libs/fh1data/src/xds.cpp` interpreta os fetch constants, desserializa o layout Xenos, converte endianness, separa mip tails e extrai blocos lineares. `libs/fh1data/src/world_texture.cpp` localiza payloads BIX, CAFF e bundles. XPR2 usa o decodificador existente para seis faces e seus níveis. `libs/cars/src/texture_mods.cpp` lê DDS de mods. O caminho de mods já entrega RGBA para BC1–BC3.
+- O FH1 consulta propriedades de formato e imagem para o par formato/uso, dimensões e níveis. Um formato nativo adequado segue para staging. O fallback reutiliza o decodificador escalar BC1–BC5 para cada mip. BC1–BC3 conservam cor e alpha. BC4/5 são lineares e preservam os componentes de dados. O image view conserva o swizzle, incluindo seletores zero e um. O fallback mantém a seleção existente de mip levels e usa RGBA8 UNORM ou SRGB.
+- O caminho multi-título substituía toda textura BC sem suporte por cinza 1×1. Ele agora decodifica os mips existentes. Havia também uma barreira pós-cópia construída localmente, mas omitida do `VkDependencyInfo` enviado ao driver para RGBA, texturas de mundo e cubemaps. A correção usa o layout de leitura do shader e ignora os índices de família porque as filas compartilham a mesma família. Uploads em segunda fila sinalizam um semáforo que a fila gráfica aguarda.
+- Em `world_gpu.cpp`, o split-bindless usa imagens amostradas e sampler em bindings distintos, com limites e flags consultados em `renderer_device.cpp`. O pipeline convencional já é o padrão Android. O teste de SPIR-V encontrou `NonUniform` e `RuntimeDescriptorArray` em `world_gpu.frag.spv`. O valor falso de `shaderSampledImageArrayNonUniformIndexingNative` descreve o modo de implementação. A feature de indexação correspondente é verdadeira no G57.
+- O cache de conversão do showroom FH1 usa `NativeCache` separado no cache privado do app. A chave inclui versão do decoder, formato, mip chain, espaço de cor, swizzle e hash dos blocos após detiling/mod. O envelope reaproveita checksums, substituição atômica e eviction do projeto. O limite é 256 MiB, com entradas de até 16 MiB. **Clear Mali texture cache** remove apenas essas entradas. O caminho multi-título faz conversão em memória.
+
+Referências [Khronos — formatos Vulkan](https://docs.vulkan.org/spec/latest/chapters/formats.html), [Khronos — propriedades de descriptor indexing](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceDescriptorIndexingProperties.html) e [Arm — análise de GPU](https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/accelerating-mali-gpu-analysis-using-arm-mobile-studio).
+
+## CI, distribuição e upstream
+
+O workflow **Android ARM64 APK** compila a branch em Ubuntu 24.04, roda testes sintéticos, usa o empacotador oficial e entrega APKs arm64-v8a, SHA-256 e relatórios. As chaves de cache incluem a versão do toolchain ou sistema e a configuração das dependências. CCache valida os próprios objetos. O workflow oficial de Release chama esse mesmo workflow quando um tag estável `v*` é enviado. Crie a tag após revisar os testes e validar a renderização em hardware. Os secrets `SHIFT_ANDROID_KEYSTORE_B64` e `SHIFT_ANDROID_KEYSTORE_PASSWORD` mantêm a assinatura entre builds.
+
+O APK `shift-drive-arm64.apk` usa o ID oficial. O APK `shift-drive-mali-side-by-side.apk` usa `net.shiftengine.drive.mali` para instalação paralela e seu próprio armazenamento. Use a variante paralela se o certificado da instalação atual for diferente. Configure nela a sua cópia local do jogo via fluxo oficial de setup.
+
+Para sincronizar o fork, mantenha `main` como espelho revisado e integre upstream na branch de desenvolvimento por merge. Sem push forçado.
+
+```sh
+git fetch upstream --prune
+git switch main
+git merge --ff-only upstream/main
+git push origin main
+git switch feature/mali-native-compat
+git merge upstream/main
+python3 tools/check-provenance.py
+git push origin feature/mali-native-compat
+```
