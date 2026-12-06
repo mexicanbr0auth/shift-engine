@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(shift_engine VERSION 0.3.3 LANGUAGES C CXX)
+project(shift_engine VERSION 0.3.4 LANGUAGES C CXX)
 add_compile_definitions($<$<COMPILE_LANGUAGE:C,CXX>:SHIFT_ENGINE_VERSION="${PROJECT_VERSION}">)
 
 set(CMAKE_CXX_STANDARD 20)

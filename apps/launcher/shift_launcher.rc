@@ -17,11 +17,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Shift Engine"
       VALUE "FileDescription", "Shift Engine Launcher"
-      VALUE "FileVersion", "0.3.3"
+      VALUE "FileVersion", "0.3.4"
       VALUE "InternalName", "shift-launcher"
       VALUE "OriginalFilename", "shift-launcher.exe"
       VALUE "ProductName", "Shift Engine"
-      VALUE "ProductVersion", "0.3.3"
+      VALUE "ProductVersion", "0.3.4"
     END
   END
   BLOCK "VarFileInfo"
