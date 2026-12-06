@@ -1008,6 +1008,7 @@ class Renderer {
     std::string device_type = "unknown";
     uint32_t api_version = 0;
     uint32_t driver_version = 0;
+    uint32_t driver_id = 0;
     std::string driver_name;
     std::string driver_info;
     bool portability_subset = false;

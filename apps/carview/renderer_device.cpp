@@ -666,6 +666,7 @@ bool Renderer::pick_device(std::string& error) {
   }
   device_info_.api_version = props.apiVersion;
   device_info_.driver_version = props.driverVersion;
+  device_info_.driver_id = static_cast<uint32_t>(drv_props.driverID);
   device_info_.is_mali_proprietary =
       props.vendorID == 0x13b5 && drv_props.driverID == VK_DRIVER_ID_ARM_PROPRIETARY;
   device_info_.driver_name = drv_props.driverName;
@@ -832,7 +833,7 @@ bool Renderer::create_device(std::string& error) {
     }
     if (device_info_.is_mali_proprietary) {
       mali_log("%s vendor=%#x device=%#x driverID=%d driverVersion=%u.%u.%u (%s) BC=%d ETC2=%d ASTC_LDR=%d bindless=%d",
-               device_info_.device_name.c_str(), props.vendorID, props.deviceID, int(drv_props.driverID),
+               device_info_.device_name.c_str(), props.vendorID, props.deviceID, int(device_info_.driver_id),
                VK_VERSION_MAJOR(props.driverVersion), VK_VERSION_MINOR(props.driverVersion),
                VK_VERSION_PATCH(props.driverVersion), device_info_.driver_info.c_str(),
                int(offered.textureCompressionBC), int(offered.textureCompressionETC2),
