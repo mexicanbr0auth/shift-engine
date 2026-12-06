@@ -129,6 +129,8 @@ struct TouchLayout {
   TouchRect btn_rewind;
   TouchRect btn_radio;
   TouchRect btn_mode;      // cycles Buttons / Thumbstick / Tilt
+  TouchRect btn_top_camera;
+  TouchRect btn_top_reset;
   TouchRect setup_pill;    // Android top-center safe-bar SETUP pill (clear of top-right HUD & touch pads)
 };
 
@@ -231,22 +233,29 @@ class TouchControls {
     const float pad_w = (aspect >= 2.0f ? 0.086f : (aspect <= 1.5f ? 0.110f : 0.095f)) * sc;
     const float pad_h = (aspect <= 1.5f ? 0.215f : 0.240f) * sc;
 
-    const float sy1 = 1.0f - my_b;
-    const float sy0 = sy1 - pad_h * 0.72f;
-    lay.steer_left = {mx_l, sy0, mx_l + pad_w * 1.05f, sy1};
-    lay.steer_right = {mx_l + pad_w * 1.15f, sy0, mx_l + pad_w * 2.20f, sy1};
-    lay.steer_zone = {0.0f, std::min(0.62f, sy0 - 0.08f), 0.45f, 1.0f};
+    // Compact circular steering buttons at the lower left, as in the mobile HUD reference.
+    const float steer_d = (aspect >= 2.0f ? 0.092f : 0.104f) * sc;
+    const float steer_y1 = 1.0f - my_b;
+    const float steer_y0 = steer_y1 - steer_d;
+    const float steer_gap = 0.012f * sc;
+    lay.steer_left = {mx_l, steer_y0, mx_l + steer_d / aspect, steer_y1};
+    lay.steer_right = {lay.steer_left.x1 + steer_gap, steer_y0,
+                       lay.steer_left.x1 + steer_gap + steer_d / aspect, steer_y1};
+    lay.steer_zone = {0.0f, std::min(0.62f, steer_y0 - 0.08f), 0.45f, 1.0f};
 
     const float tx1 = 1.0f - mx_r;
-    const float tx0 = tx1 - pad_w;
-    lay.throttle = {tx0, 1.0f - my_b - pad_h, tx1, 1.0f - my_b};
+    const float tx0 = tx1 - pad_w * 0.92f;
+    const float pedal_y1 = 1.0f - my_b;
+    const float gas_h = (aspect >= 2.0f ? 0.30f : 0.28f) * sc;
+    lay.throttle = {tx0, pedal_y1 - gas_h, tx1, pedal_y1};
 
-    const float bx1 = tx0 - 0.014f;
-    const float bx0 = bx1 - pad_w * 0.92f;
-    lay.brake = {bx0, 1.0f - my_b - pad_h * 0.84f, bx1, 1.0f - my_b};
-
-    const float hbh = 0.082f * sc;
-    lay.handbrake = {bx0, lay.brake.y0 - 0.016f - hbh, bx1, lay.brake.y0 - 0.016f};
+    // Brake and handbrake use round hit targets beside the tall accelerator.
+    const float round_d = 0.105f * sc;
+    const float bx1 = tx0 - 0.018f;
+    const float bx0 = bx1 - round_d / aspect;
+    lay.brake = {bx0, pedal_y1 - 0.105f * sc, bx1, pedal_y1};
+    lay.handbrake = {bx0, lay.brake.y0 - 0.018f - 0.095f * sc,
+                     bx1, lay.brake.y0 - 0.018f};
 
     const float sh_w = pad_w * 0.56f;
     const float sh_h = 0.082f * sc;
@@ -263,35 +272,48 @@ class TouchControls {
     const float act_y1 = 1.0f - my_b - 0.012f;
     lay.btn_activate = {0.5f - act_w * 0.5f, act_y1 - act_h, 0.5f + act_w * 0.5f, act_y1};
 
-    // Android SETUP pill sits in the top-center safe bar, clear of both the
-    // top-left and top-right driving HUD blocks and above the quick-action row.
+    // Android SETUP pill stays in its existing top-center safe strip.
     const float pill_w = aspect >= 2.0f ? 0.072f : (aspect <= 1.5f ? 0.110f : 0.088f);
     const float pill_y0 = std::max(0.008f, in_t + 0.004f);
     lay.setup_pill = {0.5f - pill_w * 0.5f, pill_y0, 0.5f + pill_w * 0.5f, pill_y0 + 0.056f};
 
-    // Split top quick-action row into two 3-chip clusters flanking the center
-    // Popularity Disc / Skill Chain / Wrong-Way zone (x in [0.42..0.58]) so
-    // they never collide with FH1 center HUD banners or the SETUP pill.
-    const float top_y0 = std::max({base_my, in_t + 0.012f, lay.setup_pill.y1 + 0.014f});
-    const float top_y1 = top_y0 + 0.062f;
-    const float cw = aspect >= 2.0f ? 0.052f : (aspect <= 1.5f ? 0.056f : 0.052f);
+    // Three round utility buttons at top-left, matching the supplied HUD concept.
+    const float icon_h = 0.088f * sc;
+    const float icon_w = icon_h / std::max(1.0f, aspect);
+    const float icon_gap = 0.010f * sc;
+    const float icon_x0 = mx_l;
+    const float icon_y0 = std::max(base_my, in_t + 0.012f);
+    lay.btn_pause = {icon_x0, icon_y0, icon_x0 + icon_w, icon_y0 + icon_h};
+    lay.btn_top_camera = {icon_x0 + icon_w + icon_gap, icon_y0,
+                          icon_x0 + 2.0f * icon_w + icon_gap, icon_y0 + icon_h};
+    lay.btn_top_reset = {icon_x0 + 2.0f * (icon_w + icon_gap), icon_y0,
+                         icon_x0 + 3.0f * icon_w + 2.0f * icon_gap, icon_y0 + icon_h};
+
+    // One centered six-button row. It sits just below the center HUD and setup pill,
+    // leaving the top-center readouts visible while keeping the mockup's compact bar.
+    const float center_hud_y1 = std::min(1.0f, 0.19f + in_t);
+    const float top_y0 = std::max({base_my, in_t + 0.012f, lay.setup_pill.y1 + 0.014f,
+                                   center_hud_y1 + 0.014f});
+    const float top_y1 = top_y0 + 0.060f;
+    const float cw = aspect <= 1.5f ? 0.070f : (aspect >= 2.0f ? 0.060f : 0.066f);
     const float cg = 0.005f;
-    const float cluster_w = 3.0f * cw + 2.0f * cg;
-    const float center_half_gap = 0.078f;  // leaves [0.422..0.578] clear for Popularity Disc
-    const float lgx0 = 0.5f - center_half_gap - cluster_w;
-    const float rgx0 = 0.5f + center_half_gap;
-    lay.btn_mode   = {lgx0 + 0 * (cw + cg), top_y0, lgx0 + 0 * (cw + cg) + cw, top_y1};
-    lay.btn_rewind = {lgx0 + 1 * (cw + cg), top_y0, lgx0 + 1 * (cw + cg) + cw, top_y1};
-    lay.btn_camera = {lgx0 + 2 * (cw + cg), top_y0, lgx0 + 2 * (cw + cg) + cw, top_y1};
-    lay.btn_radio  = {rgx0 + 0 * (cw + cg), top_y0, rgx0 + 0 * (cw + cg) + cw, top_y1};
-    lay.btn_map    = {rgx0 + 1 * (cw + cg), top_y0, rgx0 + 1 * (cw + cg) + cw, top_y1};
-    lay.btn_pause  = {rgx0 + 2 * (cw + cg), top_y0, rgx0 + 2 * (cw + cg) + cw, top_y1};
-    // Secondary utility chips directly below the inner top chips (clear of minimap, tach & center HUD).
-    const float sub_y0 = top_y1 + 0.008f;
-    const float sub_y1 = sub_y0 + 0.052f;
-    lay.btn_look  = {lay.btn_camera.x0, sub_y0, lay.btn_camera.x1, sub_y1};
-    lay.btn_reset = {lay.btn_radio.x0,  sub_y0, lay.btn_radio.x1,  sub_y1};
-    lay.btn_photo = {lay.btn_map.x0,    sub_y0, lay.btn_map.x1,    sub_y1};
+    const float row_w = 6.0f * cw + 5.0f * cg;
+    const float row_x0 = 0.5f - 0.5f * row_w;
+    lay.btn_mode   = {row_x0 + 0 * (cw + cg), top_y0, row_x0 + 0 * (cw + cg) + cw, top_y1};
+    lay.btn_rewind = {row_x0 + 1 * (cw + cg), top_y0, row_x0 + 1 * (cw + cg) + cw, top_y1};
+    lay.btn_radio  = {row_x0 + 2 * (cw + cg), top_y0, row_x0 + 2 * (cw + cg) + cw, top_y1};
+    lay.btn_map    = {row_x0 + 3 * (cw + cg), top_y0, row_x0 + 3 * (cw + cg) + cw, top_y1};
+    // The center bar is BTN / RW / RAD / MAP / RST / PHO.
+    // On the right of the tachometer, pair look-back with camera as in the reference.
+    const float side_x1 = 1.0f - mx_r - 0.11f;
+    const float side_x0 = side_x1 - 0.060f;
+    lay.btn_look = {side_x0, 0.40f, side_x1, 0.47f};
+    lay.btn_camera = {side_x0, 0.49f, side_x1, 0.56f};
+    // Reset and photo occupy the final two slots in the center bar.
+    lay.btn_reset = {row_x0 + 4 * (cw + cg), top_y0,
+                     row_x0 + 4 * (cw + cg) + cw, top_y1};
+    lay.btn_photo = {row_x0 + 5 * (cw + cg), top_y0,
+                     row_x0 + 5 * (cw + cg) + cw, top_y1};
     return lay;
   }
 

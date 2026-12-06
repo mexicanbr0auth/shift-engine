@@ -24,7 +24,8 @@ void draw_touch_pad(ui::List& l, const TouchRect& r, float ox, float oy, float w
   const uint32_t bg = pressed ? ui::fade(active_col, 0.38 * op) : ui::fade(ui4::kBrushBlack, 0.78 * op);
   const uint32_t border = pressed ? ui::fade(active_col, op) : ui::rgba(225, 225, 225, uint8_t(165 * op));
   // Sharp FH1 charcoal chrome with distressed texture grit and pink/accent edge strip (zero rounded corners).
-  l.rect(x0, y0, x1, y1, bg);
+  const float radius = std::min((x1 - x0), (y1 - y0)) * 0.5f;
+  l.rect(x0, y0, x1, y1, bg, radius);
   std::array<float, 4> uv;
   if (ui4::texture("DIRTMASKS/BGNOISE01", uv)) {
     l.image(x0, y0, x1, y1, uv, ui::rgba(255, 255, 255, uint8_t((pressed ? 24 : 18) * op)));
@@ -35,7 +36,7 @@ void draw_touch_pad(ui::List& l, const TouchRect& r, float ox, float oy, float w
   }
   // Top accent bar (FH1 street-poster stripe)
   l.rect(x0, y0, x1, y0 + 3.0f * s, pressed ? ui::fade(active_col, op) : ui::fade(active_col, 0.72 * op));
-  l.frame(x0, y0, x1, y1, border, (pressed ? 2.0f : 1.2f) * s);
+  l.frame(x0, y0, x1, y1, border, (pressed ? 2.0f : 1.2f) * s, radius);
   ui::TextStyle ts = ui4::style(ui::Font::kE, 15 * s,
                                 pressed ? ui::fade(ui4::kWhite, op) : ui::rgba(240, 240, 240, uint8_t(238 * op)),
                                 ui::Align::kCenter);
@@ -47,9 +48,10 @@ void draw_touch_chip(ui::List& l, const TouchRect& r, float ox, float oy, float 
                      bool pressed, uint32_t accent, float s, float opacity) {
   const float x0 = ox + r.x0 * w, y0 = oy + r.y0 * h, x1 = ox + r.x1 * w, y1 = oy + r.y1 * h;
   const float op = std::clamp(opacity, 0.30f, 1.0f);
-  l.rect(x0, y0, x1, y1, pressed ? ui::fade(accent, op) : ui::fade(ui4::kPillGrey, 0.88 * op));
-  l.rect(x0, y1 - 2.5f * s, x1, y1, pressed ? ui::fade(ui4::kWhite, op) : ui::fade(accent, op));
-  l.frame(x0, y0, x1, y1, pressed ? ui::fade(ui4::kWhite, op) : ui::rgba(190, 190, 190, uint8_t(130 * op)), 1.0f * s);
+  const float radius = std::min((x1 - x0), (y1 - y0)) * 0.30f;
+  l.rect(x0, y0, x1, y1, pressed ? ui::fade(accent, op) : ui::fade(ui4::kPillGrey, 0.88 * op), radius);
+  l.rect(x0 + radius * 0.35f, y1 - 2.5f * s, x1 - radius * 0.35f, y1, pressed ? ui::fade(ui4::kWhite, op) : ui::fade(accent, op), 1.0f * s);
+  l.frame(x0, y0, x1, y1, pressed ? ui::fade(ui4::kWhite, op) : ui::rgba(190, 190, 190, uint8_t(130 * op)), 1.0f * s, radius);
   ui::TextStyle ts = ui4::style(ui::Font::kE, 11.5f * s, ui::fade(ui4::kWhite, op), ui::Align::kCenter);
   ui4::fit_text(label, ts, (x1 - x0) - 8 * s, 8 * s);
   l.text(0.5f * (x0 + x1), 0.5f * (y0 + y1) - 0.5f * ts.size, label, ts);
@@ -150,6 +152,12 @@ bool TouchControls::on_finger_down(int64_t finger_id, float nx, float ny, float 
     } else if (lay.btn_pause.contains(nx, ny)) {
       role = Role::kPause;
       pending_actions_.pause = true;
+    } else if (lay.btn_top_camera.contains(nx, ny)) {
+      role = Role::kCamera;
+      pending_actions_.camera = true;
+    } else if (lay.btn_top_reset.contains(nx, ny)) {
+      role = Role::kReset;
+      pending_actions_.reset = true;
     } else if (lay.btn_map.contains(nx, ny)) {
       role = Role::kMap;
       pending_actions_.map = true;
@@ -524,13 +532,15 @@ void TouchControls::build_overlay(ui::List& l, float screen_w, float screen_h, d
   }
 
   // Top quick-action bar (split around center Popularity Disc / SETUP pill)
-  draw_touch_chip(l, lay.btn_mode, ox, oy, draw_w, draw_h, touch_steer_mode_name(steer_mode_), mode_p, ui4::kAmber, s,
+  draw_touch_chip(l, lay.btn_mode, ox, oy, draw_w, draw_h, "BTN", mode_p, ui4::kAmber, s,
                   op);
   draw_touch_chip(l, lay.btn_rewind, ox, oy, draw_w, draw_h, "RW", rw_p, ui4::kAmber, s, op);
   draw_touch_chip(l, lay.btn_camera, ox, oy, draw_w, draw_h, "CAM", cam_p, ui4::kBlue, s, op);
   draw_touch_chip(l, lay.btn_radio, ox, oy, draw_w, draw_h, "RAD", rad_p, ui4::kPink, s, op);
   draw_touch_chip(l, lay.btn_map, ox, oy, draw_w, draw_h, "MAP", map_p, ui4::kGreen, s, op);
   draw_touch_chip(l, lay.btn_pause, ox, oy, draw_w, draw_h, "II", pause_p, ui4::kWhite, s, op);
+  draw_touch_chip(l, lay.btn_top_camera, ox, oy, draw_w, draw_h, "CAM", cam_p, ui4::kBlue, s, op);
+  draw_touch_chip(l, lay.btn_top_reset, ox, oy, draw_w, draw_h, "CAR", reset_p, ui4::kAmber, s, op);
   draw_touch_chip(l, lay.btn_look, ox, oy, draw_w, draw_h, "LOOK", look_p, ui4::kBlue, s, op);
   draw_touch_chip(l, lay.btn_reset, ox, oy, draw_w, draw_h, "RST", reset_p, ui4::kAmber, s, op);
   draw_touch_chip(l, lay.btn_photo, ox, oy, draw_w, draw_h, "PHO", photo_p, ui4::kPink, s, op);
