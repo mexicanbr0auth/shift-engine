@@ -31,8 +31,8 @@ class FallbackGround final : public drive::Ground {
                  std::vector<uint8_t> unsafe_surfaces = {})
       : primary_(primary), fallback_(std::move(fallback)), unsafe_surfaces_(std::move(unsafe_surfaces)) {}
 
-  const drive::MeshGround* primary() const { return primary_; }
-  bool is_unsafe_surface(int surface) const {
+  const drive::Ground* primary_collision_ground() const override { return primary_; }
+  bool is_unsafe_surface(int surface) const override {
     return surface >= 0 && size_t(surface) < unsafe_surfaces_.size() && unsafe_surfaces_[size_t(surface)] != 0;
   }
 
@@ -110,20 +110,19 @@ class FallbackGround final : public drive::Ground {
   std::vector<uint8_t> unsafe_surfaces_;
 };
 
-bool is_unsafe_spawn_surface(const FallbackGround* fbg, const drive::Hit& h) {
+bool is_unsafe_spawn_surface(const drive::Ground* ground, const drive::Hit& h) {
   if (h.tyre.is_hand_of_god) return true;
   if (h.surface == kSurfaceInvisible || h.surface == kSurfaceCameraCollision) return true;
-  if (fbg && fbg->is_unsafe_surface(h.surface)) return true;
+  if (ground && ground->is_unsafe_surface(h.surface)) return true;
   return false;
 }
 
 bool drop(const Streamer& streamer, Spawn& s) {
-  const auto* fbg = dynamic_cast<const FallbackGround*>(&streamer.ground());
-  const drive::Ground& query_ground =
-      (streamer.uses_collision() && fbg && fbg->primary()) ? static_cast<const drive::Ground&>(*fbg->primary())
-                                                           : streamer.ground();
+  const drive::Ground* ground = &streamer.ground();
+  const drive::Ground* primary = ground->primary_collision_ground();
+  const drive::Ground& query_ground = (streamer.uses_collision() && primary) ? *primary : *ground;
   auto is_valid_surface = [&](const drive::Hit& h, double hy) -> bool {
-    return h.normal.y >= 0.85 && hy > -45.5 && !is_unsafe_spawn_surface(fbg, h);
+    return h.normal.y >= 0.85 && hy > -45.5 && !is_unsafe_spawn_surface(ground, h);
   };
   double probe_y = s.position[1] + 2.0;
   double best_y = 0.0;
@@ -238,11 +237,10 @@ bool resolve_fast_travel_spawn(const drive::Ground& ground, const Mesh* mesh, do
                                bool has_hint_y, double hint_y) {
   // When .fiz primary collision is active, query primary_ directly so non-.fiz
   // visual fallback surfaces (out-of-bounds mountain ledges, roofs) never pass.
-  const auto* fbg = dynamic_cast<const FallbackGround*>(&ground);
-  const drive::Ground& query_ground =
-      (fbg && fbg->primary()) ? static_cast<const drive::Ground&>(*fbg->primary()) : ground;
+  const drive::Ground* primary = ground.primary_collision_ground();
+  const drive::Ground& query_ground = primary ? *primary : ground;
   auto is_valid_surface = [&](const drive::Hit& h, double hy) -> bool {
-    return h.normal.y >= 0.90 && hy > -45.5 && !is_unsafe_spawn_surface(fbg, h);
+    return h.normal.y >= 0.90 && hy > -45.5 && !is_unsafe_spawn_surface(&ground, h);
   };
   auto find_ground_y = [&](double px, double pz, bool& open_sky, double& out_y) -> bool {
     open_sky = false;

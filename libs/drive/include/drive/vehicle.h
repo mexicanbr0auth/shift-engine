@@ -115,6 +115,9 @@ struct SphereQuery {
 class Ground {
  public:
   virtual ~Ground() = default;
+  // Optional metadata exposed by composite grounds without requiring RTTI.
+  virtual const Ground* primary_collision_ground() const { return nullptr; }
+  virtual bool is_unsafe_surface(int) const { return false; }
   virtual bool raycast(const Vec3& origin, const Vec3& dir, double max_distance, Hit& hit) const = 0;
   // For each of `n` spheres, whether it overlaps the ground (`hits[i].depth`
   // > 0), seen from `inside`, a point within the car's body: a surface the

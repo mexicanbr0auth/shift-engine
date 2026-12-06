@@ -19,11 +19,6 @@ elseif(SHIFT_HAVE_ARM64_ASM)
 endif()
 target_include_directories(shift_world PUBLIC include)
 target_link_libraries(shift_world PUBLIC fh1data shift_drive shift_vfs)
-if(ANDROID)
-  # stream.cpp uses dynamic_cast to recognize the fallback ground streamer.
-  # Keep RTTI disabled project-wide on Android, but enable it for this TU.
-  set_source_files_properties(src/stream.cpp PROPERTIES COMPILE_OPTIONS "-frtti")
-endif()
 if(MSVC)
   target_compile_options(shift_world PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:/W4>)
 else()
