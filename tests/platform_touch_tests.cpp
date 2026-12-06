@@ -152,6 +152,9 @@ void test_android_presets_and_turnip() {
   assert(carview::resolve_graphics_preset("quality-30", ps));
   assert(ps.msaa == 4 && ps.shadows == "low" && ps.target_fps == 30);
 
+  assert(carview::resolve_graphics_preset("mali-balanced", ps));
+  assert(ps.msaa == 1 && ps.shadows == "low" && ps.bloom && ps.target_fps == 60 && !ps.low_preset);
+
   assert(carview::resolve_graphics_preset("low-power", ps));
   assert(ps.msaa == 1 && !ps.bloom && ps.target_fps == 30);
 

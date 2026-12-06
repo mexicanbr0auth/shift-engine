@@ -3,7 +3,7 @@
 | Controle | Efeito |
 | --- | --- |
 | System Vulkan — Mali Optimized | Seleciona o loader Vulkan Android. A identificação ARM usa propriedades Vulkan. |
-| Mali Balanced | Preset opcional de 30 FPS, resolução nativa, FXAA, sem MSAA e textura sem cap. O custo e a qualidade ainda precisam de medição em jogo. |
+| Mali Balanced | Alvo de 60 FPS com DRS Android, saída nativa, FXAA, sem MSAA e texturas sem cap. Mantém a escala interna adaptativa para evitar saturação da GPU. |
 | Mali detailed logs | Habilita detalhes de recursos, extensões, descritores, conversões e cache em `MaliCompat`. Desligado por padrão. |
 | Mali texture cache | Permite comparar o mesmo caminho de conversão com e sem cache em disco. |
 | `SHIFT_GPU_WORLD=0` ou `1` | Compara o caminho de desenho direto com a opção GPU-driven existente, sujeita às features e limites do driver. |

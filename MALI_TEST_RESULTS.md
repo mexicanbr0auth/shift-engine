@@ -6,7 +6,8 @@
 - `mali_vulkan_probe` passou. BC1–BC7 consultados foram rejeitados. R8, RG8, RGBA8 UNORM/SRGB e RGBA16F aceitam imagens 2D e cube com oito mips, transferência de destino e amostragem linear. Dimensão acima do limite foi rejeitada.
 - Os vetores sintéticos novos de BC1–BC5 passaram em ARM64/Termux. Incluem alpha explícito e interpolado, bloco parcial, mip 1×1, truncamento e canais de normal map. `spirv-val --target-env vulkan1.3` passou para 13 shaders de mundo/veículo/culling e `spirv-dis` confirmou as decorations esperadas.
 - O relatório de CI inclui JUnit, logs de compilação, cabeçalhos ELF, certificado e SHA-256. A varredura binária em CI cobre padrões, magics e código guest sem corpus retail. O confronto de fingerprints exige uma cópia local autorizada.
-- Observação do usuário no SM-A075M: aproximadamente 55–70 FPS com gráficos baixos. É uma medição reportada pelo usuário; cenário, duração, temperatura, resolução interna e frame-time ainda não foram registrados, então serve apenas como baseline inicial.
+- Nas capturas fornecidas pelo usuário (build `cc50a92`), o overlay mostrou: a 100% de escala e MSAA 4×, 31 FPS, GPU 32,94 ms/100%, cena 19,65 ms e sombras 5,99 ms; a 75% de escala, 57 FPS com GPU 16,33 ms/94% e 68 FPS com GPU 14,76 ms/99%. Os três registros mostram uso de GPU no limite; os dois últimos se aproximam do orçamento de 16,67 ms para 60 FPS. São amostras de overlay, não benchmark controlado.
+- Foram inspecionados três quadros de um vídeo de gameplay de ~102 s. Carros, estrada, terreno, vegetação, céu e HUD estão visíveis sem texturas claramente ausentes nos quadros examinados. O usuário considera a performance boa.
 
 ## Ainda dependem de execução com o jogo no aparelho
 
