@@ -16,7 +16,9 @@ namespace {
 
 void test_touch_layout_aspects() {
   // Verify safe normalized bounds across phone (20:9), handheld/Odin (16:9), and tablet (4:3).
-  const std::pair<float, float> sizes[] = {{2400.0f, 1080.0f}, {1920.0f, 1080.0f}, {1280.0f, 720.0f}, {2048.0f, 1536.0f}};
+  const std::pair<float, float> sizes[] = {{2400.0f, 1080.0f}, {1920.0f, 1080.0f},
+                                                 {1600.0f, 720.0f}, {1280.0f, 720.0f},
+                                                 {2048.0f, 1536.0f}};
   for (auto [w, h] : sizes) {
     const auto lay = carview::TouchControls::compute_layout(w, h);
     assert(lay.steer_left.x0 > 0.0f && lay.steer_left.x1 < lay.steer_right.x0);
@@ -35,7 +37,8 @@ void test_touch_layout_aspects() {
     const carview::TouchRect pads[] = {lay.steer_left, lay.steer_right, lay.throttle,  lay.brake,
                                        lay.handbrake,  lay.shift_up,    lay.shift_down, lay.btn_mode,
                                        lay.btn_rewind, lay.btn_camera,  lay.btn_radio, lay.btn_map,
-                                       lay.btn_pause};
+                                       lay.btn_pause, lay.btn_top_camera, lay.btn_top_reset,
+                                       lay.btn_reset, lay.btn_photo};
     for (const auto& p : pads) {
       assert(!carview::TouchControls::rects_overlap(mm, p));
       assert(!carview::TouchControls::rects_overlap(tach, p));
@@ -57,7 +60,11 @@ void test_touch_layout_aspects() {
       assert(!carview::TouchControls::rects_overlap(setup_pill, p));
     }
   }
-  std::printf("  [ok] touch layout scaling, Android SETUP pill & zero HUD/touch overlap across 20:9, 16:9, 4:3\n");
+  carview::TouchHudPreset preset = carview::TouchHudPreset::kClassic;
+  assert(carview::parse_touch_hud_preset("neon", preset) && preset == carview::TouchHudPreset::kNeon);
+  assert(carview::parse_touch_hud_preset("performance", preset) && preset == carview::TouchHudPreset::kPerformance);
+  assert(!carview::parse_touch_hud_preset("unknown", preset));
+  std::printf("  [ok] touch layout scaling, neon HUD preset and safe areas across landscape and tablet sizes\n");
 }
 
 void test_touch_multitouch_buttons_and_pedals() {
@@ -310,19 +317,19 @@ void test_android_touch_parity_fixes() {
     assert(saw_left_pillar);
   }
 
-  // 2) Safe-area insets + zero overlap with Popularity Disc (top_center_hud_rect) + GPS-pin clearance.
+  // 2) Safe-area insets + compact top band + GPS-pin clearance.
   {
     const auto insets = carview::touch_safe_insets_from_rect(96, 36, 2208, 1000, 2400, 1080);
     assert(insets.left > 0.035f && insets.top > 0.03f && insets.right > 0.035f && insets.bottom > 0.035f);
     const auto lay = carview::TouchControls::compute_layout(2400.0f, 1080.0f, insets, 1.0f);
     assert(lay.steer_left.x0 >= insets.left + 0.01f);
     assert(lay.throttle.x1 <= 1.0f - insets.right - 0.01f);
-    const auto center_hud = carview::TouchControls::top_center_hud_rect();
-    const carview::TouchRect top_chips[] = {lay.btn_mode,  lay.btn_rewind, lay.btn_camera,
-                                            lay.btn_radio, lay.btn_map,    lay.btn_pause};
-    for (const auto& c : top_chips) {
-      assert(!carview::TouchControls::rects_overlap(c, center_hud));
-    }
+    // The six compact actions stay in the top band; the score banner can share
+    // this band in free-roam, as the reference layout intentionally does.
+    assert(lay.btn_mode.y0 >= lay.setup_pill.y1);
+    assert(lay.btn_photo.y1 < 0.19f);
+    assert(lay.performance.x0 > lay.btn_photo.x1);
+    assert(std::fabs(lay.btn_look.w() * (w / h) - lay.btn_look.h()) < 0.02f);
     carview::TouchRect mm, tach;
     carview::TouchControls::hud_safe_rects(2400.0f, 1080.0f, mm, tach, insets, 1.0f);
     assert(lay.steer_left.y0 - mm.y1 >= 0.045f);

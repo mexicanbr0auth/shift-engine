@@ -1,0 +1,24 @@
+# Android Touch HUD
+
+## Audit baseline
+
+The redesign starts from `862a22bc` (`feat(android): restyle touch HUD for mobile layout`), which introduced the first neon layout. The original implementation before that experiment is available at `636168da` and in the parent history. The user-provided capture after `862a22bc` showed opaque, block-like controls, a toolbar too low on the screen, and side buttons crowding the speedometer.
+
+Input is handled by `TouchControls` in `apps/carview/touch_controls.{h,cpp}` from SDL finger down/motion/up/cancel events. Fingers retain both SDL touch ID and finger ID; `recompute_output` combines simultaneous steering, throttle, brake, handbrake, clutch, and look-back roles. Coordinates are normalized to the physical viewport. `TouchHudViewport` maps drawing through the HUD scale/origin so rendering and hit regions share the same layout. Focus/background cleanup is performed by the existing app lifecycle path.
+
+`build_overlay` appends shapes and text to the existing `ui::List`; the renderer submits that list through the existing UI pass. Rounded rectangles and outlines use the UI SDF primitives. The game HUD, including the speedometer and tachometer, is rendered separately by `build_drive_hud` from `DriveHud` values sourced from gameplay state. The Android controls do not duplicate or fabricate vehicle telemetry.
+
+## Changes in this revision
+
+- Removes the distressed texture overlay that was drawn as an unclipped rectangle over rounded buttons.
+- Uses a translucent dark base, thin purple/cyan borders, and white labels. No blur, texture loading, or extra render pass is introduced.
+- Moves the six action buttons into the upper band and keeps the existing action handlers and hit testing.
+- Uses round steering/brake/handbrake controls and a tall accelerator with a proportional input fill.
+- Gives LOOK/CAM near-circular hit regions left of the tachometer, with a gap from the tachometer safe rectangle.
+- Adds a compact FPS/derived frame-time panel using the engine's live frame statistics.
+- Adds a persisted Touch HUD preset selector to the existing game settings token path: Neon, Classic, Minimal, Performance, and Custom. Size, opacity, steering mode, and haptics continue to use the existing persistent settings.
+- Pressed controls shrink visually to 96% while their touch hit areas remain fixed, so feedback never delays commands or changes input reach.
+
+## Validation status
+
+Automated geometry coverage includes 2400x1080, 1920x1080, 1600x720, 1280x720, and 2048x1536, safe insets, hit testing, and settings persistence. The physical device screenshot and GPU/frame-time measurements remain device-only validation. No visual or performance result is claimed until those checks complete.

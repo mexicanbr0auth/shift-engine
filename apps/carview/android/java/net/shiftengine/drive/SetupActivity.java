@@ -229,6 +229,11 @@ public class SetupActivity extends Activity {
     private SegmentedControl mSetFpsSeg;
     private SegmentedControl mSetTouchSeg;
     private SegmentedControl mSetSteerSeg;
+    private SegmentedControl mSetTouchHudPresetSeg;
+    private SegmentedControl mSetTouchScaleSeg;
+    private SegmentedControl mSetTouchOpacitySeg;
+    private SegmentedControl mSetTouchHudFpsSeg;
+    private SegmentedControl mSetTouchHudGlowSeg;
     private SegmentedControl mSetDriverPrefSeg;
     private SegmentedControl mSetMaliDiagnosticsSeg;
     private SegmentedControl mSetMaliCacheSeg;
@@ -539,6 +544,14 @@ public class SetupActivity extends Activity {
         LauncherSettingsStore.writeAll(getSettingsFile(), mSettings);
         syncSettingsControls();
         updateDriverSummaryText();
+    }
+
+    private void updateTouchHudFlag(String enabledKey, String disabledKey, boolean enabled) {
+        mSettings.remove(enabledKey);
+        mSettings.remove(disabledKey);
+        mSettings.put(enabled ? enabledKey : disabledKey, "");
+        LauncherSettingsStore.writeAll(getSettingsFile(), mSettings);
+        syncSettingsControls();
     }
 
     private int dp(int v) {
@@ -1725,6 +1738,42 @@ public class SetupActivity extends Activity {
                 (i, val) -> updateSetting(LauncherSettingsStore.KEY_GPU_DRIVER, val));
         col.addView(gfxCard);
 
+        LinearLayout touchHudCard = makeCard(
+                "Touch HUD",
+                "Choose the on-screen control style, size, and transparency. Changes save to settings.txt.");
+        mSetTouchHudPresetSeg = addSegmentedSettingRow(
+                touchHudCard, "Preset",
+                LauncherSettingsStore.TOUCH_HUD_LABELS, LauncherSettingsStore.TOUCH_HUD_VALUES,
+                (i, val) -> updateSetting(LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, val));
+        mSetTouchScaleSeg = addSegmentedSettingRow(
+                touchHudCard, "Control size",
+                LauncherSettingsStore.TOUCH_SCALE_LABELS, LauncherSettingsStore.TOUCH_SCALE_VALUES,
+                (i, val) -> updateSetting(LauncherSettingsStore.KEY_TOUCH_SCALE, val));
+        mSetTouchOpacitySeg = addSegmentedSettingRow(
+                touchHudCard, "Opacity",
+                LauncherSettingsStore.TOUCH_OPACITY_LABELS, LauncherSettingsStore.TOUCH_OPACITY_VALUES,
+                (i, val) -> updateSetting(LauncherSettingsStore.KEY_TOUCH_OPACITY, val));
+        mSetTouchHudFpsSeg = addSegmentedSettingRow(
+                touchHudCard, "FPS / frametime panel",
+                LauncherSettingsStore.HUD_TOGGLE_LABELS, LauncherSettingsStore.HUD_TOGGLE_VALUES,
+                (i, val) -> updateTouchHudFlag(LauncherSettingsStore.KEY_TOUCH_HUD_FPS,
+                        LauncherSettingsStore.KEY_NO_TOUCH_HUD_FPS, "on".equals(val)));
+        mSetTouchHudGlowSeg = addSegmentedSettingRow(
+                touchHudCard, "Neon edge glow",
+                LauncherSettingsStore.HUD_TOGGLE_LABELS, LauncherSettingsStore.HUD_TOGGLE_VALUES,
+                (i, val) -> updateTouchHudFlag(LauncherSettingsStore.KEY_TOUCH_HUD_GLOW,
+                        LauncherSettingsStore.KEY_NO_TOUCH_HUD_GLOW, "on".equals(val)));
+        touchHudCard.addView(makeSecondaryButton("Restore Touch HUD defaults", v -> {
+            updateSetting(LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, "neon");
+            updateSetting(LauncherSettingsStore.KEY_TOUCH_SCALE, "100");
+            updateSetting(LauncherSettingsStore.KEY_TOUCH_OPACITY, "85");
+            updateTouchHudFlag(LauncherSettingsStore.KEY_TOUCH_HUD_FPS,
+                    LauncherSettingsStore.KEY_NO_TOUCH_HUD_FPS, true);
+            updateTouchHudFlag(LauncherSettingsStore.KEY_TOUCH_HUD_GLOW,
+                    LauncherSettingsStore.KEY_NO_TOUCH_HUD_GLOW, true);
+        }));
+        col.addView(touchHudCard);
+
         // Storage Location Card (synced with Setup tab)
         LinearLayout setStorageCard = makeCard(
                 "Game Data Storage Location",
@@ -1812,6 +1861,20 @@ public class SetupActivity extends Activity {
         setSegmentedIndex(mSetFpsSeg, fpsIdx);
         setSegmentedIndex(mSetTouchSeg, touchIdx);
         setSegmentedIndex(mSetSteerSeg, steerIdx);
+        String hud = LauncherSettingsStore.getOrDefault(mSettings,
+                LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, "neon");
+        int hudIdx = LauncherSettingsStore.indexOfValue(LauncherSettingsStore.TOUCH_HUD_VALUES, hud, 0);
+        String hudScale = LauncherSettingsStore.getOrDefault(mSettings, LauncherSettingsStore.KEY_TOUCH_SCALE, "100");
+        int scaleIdx = LauncherSettingsStore.indexOfValue(LauncherSettingsStore.TOUCH_SCALE_VALUES, hudScale, 2);
+        String hudOpacity = LauncherSettingsStore.getOrDefault(mSettings, LauncherSettingsStore.KEY_TOUCH_OPACITY, "85");
+        int opacityIdx = LauncherSettingsStore.indexOfValue(LauncherSettingsStore.TOUCH_OPACITY_VALUES, hudOpacity, 3);
+        setSegmentedIndex(mSetTouchHudPresetSeg, hudIdx);
+        setSegmentedIndex(mSetTouchScaleSeg, scaleIdx);
+        setSegmentedIndex(mSetTouchOpacitySeg, opacityIdx);
+        setSegmentedIndex(mSetTouchHudFpsSeg,
+                mSettings.containsKey(LauncherSettingsStore.KEY_NO_TOUCH_HUD_FPS) ? 1 : 0);
+        setSegmentedIndex(mSetTouchHudGlowSeg,
+                mSettings.containsKey(LauncherSettingsStore.KEY_NO_TOUCH_HUD_GLOW) ? 1 : 0);
         setSegmentedIndex(mSetDriverPrefSeg, drvIdx);
         setSegmentedIndex(mSetMaliDiagnosticsSeg, "1".equals(LauncherSettingsStore.getOrDefault(
                 mSettings, LauncherSettingsStore.KEY_MALI_DIAGNOSTICS, "0")) ? 1 : 0);

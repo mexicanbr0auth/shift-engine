@@ -25,6 +25,13 @@ public final class LauncherSettingsStore {
     public static final String KEY_PRESET = "preset";
     public static final String KEY_TOUCH_CONTROLS = "touch-controls";
     public static final String KEY_TOUCH_STEER = "touch-steer";
+    public static final String KEY_TOUCH_HUD_PRESET = "touch-hud-preset";
+    public static final String KEY_TOUCH_SCALE = "touch-scale";
+    public static final String KEY_TOUCH_OPACITY = "touch-opacity";
+    public static final String KEY_TOUCH_HUD_FPS = "touch-hud-fps";
+    public static final String KEY_NO_TOUCH_HUD_FPS = "no-touch-hud-fps";
+    public static final String KEY_TOUCH_HUD_GLOW = "touch-hud-glow";
+    public static final String KEY_NO_TOUCH_HUD_GLOW = "no-touch-hud-glow";
     public static final String KEY_FPS_CAP = "fps-cap";
     public static final String KEY_VSYNC = "vsync";
     public static final String KEY_MALI_DIAGNOSTICS = "android-mali-diagnostics";
@@ -43,6 +50,15 @@ public final class LauncherSettingsStore {
 
     public static final String[] STEER_LABELS = { "Buttons", "Tilt", "Thumbstick" };
     public static final String[] STEER_VALUES = { "buttons", "tilt", "stick" };
+
+    public static final String[] HUD_TOGGLE_LABELS = { "On", "Off" };
+    public static final String[] HUD_TOGGLE_VALUES = { "on", "off" };
+    public static final String[] TOUCH_HUD_LABELS = { "Neon", "Classic", "Minimal", "Performance", "Custom" };
+    public static final String[] TOUCH_HUD_VALUES = { "neon", "classic", "minimal", "performance", "custom" };
+    public static final String[] TOUCH_SCALE_LABELS = { "80%", "90%", "100%", "110%", "120%", "130%" };
+    public static final String[] TOUCH_SCALE_VALUES = { "80", "90", "100", "110", "120", "130" };
+    public static final String[] TOUCH_OPACITY_LABELS = { "40%", "55%", "70%", "85%", "100%" };
+    public static final String[] TOUCH_OPACITY_VALUES = { "40", "55", "70", "85", "100" };
 
     public static final String[] FPS_LABELS = { "30", "40", "60", "120", "Display" };
     public static final String[] FPS_VALUES = { "30", "40", "60", "120", "display" };

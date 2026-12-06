@@ -2010,7 +2010,8 @@ void DriveSession::set_hud(int win_w, int win_h, const std::string& banner, cons
                                           show_track_chip && live_hud.tracked_achievement);
         }
         if (!touch_blocks_driving() && !campaign_hide_hud && !barn_card.visible && st.menu.empty()) {
-          app.touch_controls.build_overlay(list, float(width), float(height), touch_clock_s(), false, &last_hud_vp);
+          app.touch_controls.build_overlay(list, float(width), float(height), touch_clock_s(), false, &last_hud_vp,
+                                          app.frame_stats.fps());
         }
         auto append_modern_overlays = [&](carview::ui::List& target_list) {
           float perf_right_inset = 0.0f;

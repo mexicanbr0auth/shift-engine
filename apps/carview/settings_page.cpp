@@ -210,6 +210,11 @@ constexpr Kept kKept[] = {
     // Slice 13B: Android Touch Controls & Turnip driver selection.
     {"touch-controls", true, "touch-controls"},
     {"touch-steer", true, "touch-steer"},
+    {"touch-hud-preset", true, "touch-hud-preset"},
+    {"touch-hud-fps", false, "touch-hud-fps"},
+    {"no-touch-hud-fps", false, "touch-hud-fps"},
+    {"touch-hud-glow", false, "touch-hud-glow"},
+    {"no-touch-hud-glow", false, "touch-hud-glow"},
     {"touch-auto-accel", false, "touch-auto-accel"},
     {"no-touch-auto-accel", false, "touch-auto-accel"},
     {"touch-scale", true, "touch-scale"},
@@ -604,6 +609,13 @@ std::vector<SettingsPage::Row> SettingsPage::build() {
         {"85%", {"--brake-dz-out", "0.85"}},
         {"90%", {"--brake-dz-out", "0.90"}},
         {"100%", {"--brake-dz-out", "1.00"}}}},
+      {"touch HUD preset",
+       {{"neon", {}}, {"classic", {"--touch-hud-preset", "classic"}},
+        {"minimal", {"--touch-hud-preset", "minimal"}},
+        {"performance", {"--touch-hud-preset", "performance"}},
+        {"custom", {"--touch-hud-preset", "custom"}}}},
+      {"touch HUD FPS", {{"on", {}}, {"off", {"--no-touch-hud-fps"}}}},
+      {"touch HUD glow", {{"on", {}}, {"off", {"--no-touch-hud-glow"}}}},
       {"touch controls",
        {{"auto", {}},
         {"always on", {"--touch-controls", "on"}},
@@ -1757,6 +1769,10 @@ LiveSettings SettingsPage::live_settings() const {
   ls.photo_through_walls = pick_label("photo camera through walls") == "on";
   ls.photo_wider_limits = pick_label("wider photo limits") == "on";
   {
+    const std::string hud = pick_val("touch HUD preset");
+    ls.touch_hud_preset = hud.empty() ? "neon" : hud;
+    ls.touch_hud_fps = pick_label("touch HUD FPS") != "off";
+    ls.touch_hud_glow = pick_label("touch HUD glow") != "off";
     const std::string tc = pick_val("touch controls");
     ls.touch_controls_mode = (tc == "on") ? 1 : (tc == "off") ? 2 : 0;
     const std::string ts = pick_val("touch steering");
@@ -2156,6 +2172,9 @@ void SettingsPage::sync_from_live(const LiveSettings& live) {
   set_by_num("throttle deadzone out", c.deadzones.throttle_outside, 0.90);
   set_by_num("brake deadzone in", c.deadzones.brake_inside, 0.15);
   set_by_num("brake deadzone out", c.deadzones.brake_outside, 0.95);
+  set_by_val("touch HUD preset", live.touch_hud_preset == "neon" ? "" : live.touch_hud_preset);
+  set_by_label("touch HUD FPS", live.touch_hud_fps ? "on" : "off");
+  set_by_label("touch HUD glow", live.touch_hud_glow ? "on" : "off");
   set_by_val("touch controls", live.touch_controls_mode == 1 ? "on" : (live.touch_controls_mode == 2 ? "off" : ""));
   set_by_val("touch steering", live.touch_steer_mode == 1 ? "stick" : (live.touch_steer_mode == 2 ? "tilt" : ""));
   set_by_label("touch auto-accelerate", live.touch_auto_accel ? "on" : "off");

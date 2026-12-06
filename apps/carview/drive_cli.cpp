@@ -450,6 +450,14 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
       carview::TouchSteerMode sm;
       if (carview::parse_touch_steer_mode(next(), sm)) touch_controls.set_steer_mode(sm);
     }
+    else if (a == "--touch-hud-preset") {
+      carview::TouchHudPreset preset;
+      if (carview::parse_touch_hud_preset(next(), preset)) touch_controls.set_hud_preset(preset);
+    }
+    else if (a == "--no-touch-hud-fps") touch_controls.set_show_fps(false);
+    else if (a == "--touch-hud-fps") touch_controls.set_show_fps(true);
+    else if (a == "--no-touch-hud-glow") touch_controls.set_glow_enabled(false);
+    else if (a == "--touch-hud-glow") touch_controls.set_glow_enabled(true);
     else if (a == "--touch-auto-accel") {
       touch_controls.set_auto_accelerate(true);
     }

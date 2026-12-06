@@ -297,6 +297,11 @@ bool DriveSession::handle_settings_and_media_event(const SDL_Event& e) {
                 app.touch_controls.set_auto_accelerate(ls.touch_auto_accel);
                 app.touch_controls.set_scale(float(ls.touch_scale_pct) * 0.01f);
                 app.touch_controls.set_opacity(float(ls.touch_opacity_pct) * 0.01f);
+                carview::TouchHudPreset hud_preset = carview::TouchHudPreset::kNeon;
+                if (carview::parse_touch_hud_preset(ls.touch_hud_preset, hud_preset))
+                  app.touch_controls.set_hud_preset(hud_preset);
+                app.touch_controls.set_show_fps(ls.touch_hud_fps);
+                app.touch_controls.set_glow_enabled(ls.touch_hud_glow);
                 app.touch_controls.set_tilt_sensitivity(float(ls.touch_tilt_sens_pct) * 0.01f);
                 app.touch_controls.set_haptics(ls.touch_haptics);
                 minimap_at = -1;

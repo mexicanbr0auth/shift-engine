@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "ui.h"
@@ -24,6 +25,8 @@ enum class TouchSteerMode : int {
   kThumbstick = 1,  // Floating virtual steering thumbstick on left half
   kTilt = 2,        // Accelerometer / gyro roll steering
 };
+
+enum class TouchHudPreset : int { kClassic = 0, kNeon = 1, kMinimal = 2, kPerformance = 3, kCustom = 4 };
 
 enum class TouchVisibility : int {
   kAuto = 0,      // Appears on first touch, hides on gamepad or after 20 s idle
@@ -106,6 +109,8 @@ inline TouchPixelPoint window_to_ui_point(float mx, float my, int win_w, int win
 // Computes steering roll angle (radians; positive = steer right) from raw
 // SDL_SENSOR_ACCEL (ax, ay, az), accounting for SDL display orientation and
 // portrait-natural phones vs landscape-natural tablets/handhelds.
+bool parse_touch_hud_preset(std::string_view value, TouchHudPreset& out);
+
 float compute_tilt_roll_rad(float ax, float ay, float az, int sdl_display_orientation,
                             bool landscape_natural_device = false);
 
@@ -131,7 +136,8 @@ struct TouchLayout {
   TouchRect btn_mode;      // cycles Buttons / Thumbstick / Tilt
   TouchRect btn_top_camera;
   TouchRect btn_top_reset;
-  TouchRect setup_pill;    // Android top-center safe-bar SETUP pill (clear of top-right HUD & touch pads)
+  TouchRect setup_pill;    // Android top-center safe-bar SETUP pill
+  TouchRect performance;   // compact, optional frame-rate readout
 };
 
 struct TouchDriveOutput {
@@ -177,6 +183,13 @@ class TouchControls {
   void set_steer_mode(TouchSteerMode m) { steer_mode_ = m; }
   TouchSteerMode steer_mode() const { return steer_mode_; }
   void cycle_steer_mode();
+
+  void set_hud_preset(TouchHudPreset preset) { hud_preset_ = preset; }
+  TouchHudPreset hud_preset() const { return hud_preset_; }
+  void set_show_fps(bool show) { show_fps_ = show; }
+  bool show_fps() const { return show_fps_; }
+  void set_glow_enabled(bool enabled) { glow_enabled_ = enabled; }
+  bool glow_enabled() const { return glow_enabled_; }
 
   void set_auto_accelerate(bool on) { auto_accelerate_ = on; }
   bool auto_accelerate() const { return auto_accelerate_; }
@@ -234,7 +247,7 @@ class TouchControls {
     const float pad_h = (aspect <= 1.5f ? 0.215f : 0.240f) * sc;
 
     // Compact circular steering buttons at the lower left, as in the mobile HUD reference.
-    const float steer_d = (aspect >= 2.0f ? 0.092f : 0.104f) * sc;
+    const float steer_d = (aspect >= 2.0f ? 0.132f : 0.142f) * sc;
     const float steer_y1 = 1.0f - my_b;
     const float steer_y0 = steer_y1 - steer_d;
     const float steer_gap = 0.012f * sc;
@@ -246,11 +259,11 @@ class TouchControls {
     const float tx1 = 1.0f - mx_r;
     const float tx0 = tx1 - pad_w * 0.92f;
     const float pedal_y1 = 1.0f - my_b;
-    const float gas_h = (aspect >= 2.0f ? 0.30f : 0.28f) * sc;
+    const float gas_h = (aspect >= 2.0f ? 0.245f : 0.28f) * sc;
     lay.throttle = {tx0, pedal_y1 - gas_h, tx1, pedal_y1};
 
     // Brake and handbrake use round hit targets beside the tall accelerator.
-    const float round_d = 0.105f * sc;
+    const float round_d = 0.108f * sc;
     const float bx1 = tx0 - 0.018f;
     const float bx0 = bx1 - round_d / aspect;
     lay.brake = {bx0, pedal_y1 - 0.105f * sc, bx1, pedal_y1};
@@ -276,9 +289,11 @@ class TouchControls {
     const float pill_w = aspect >= 2.0f ? 0.072f : (aspect <= 1.5f ? 0.110f : 0.088f);
     const float pill_y0 = std::max(0.008f, in_t + 0.004f);
     lay.setup_pill = {0.5f - pill_w * 0.5f, pill_y0, 0.5f + pill_w * 0.5f, pill_y0 + 0.056f};
+    lay.performance = {1.0f - in_r - 0.158f, std::max(0.008f, in_t + 0.010f),
+                       1.0f - in_r - 0.012f, std::max(0.008f, in_t + 0.075f)};
 
     // Three round utility buttons at top-left, matching the supplied HUD concept.
-    const float icon_h = 0.088f * sc;
+    const float icon_h = 0.092f * sc;
     const float icon_w = icon_h / std::max(1.0f, aspect);
     const float icon_gap = 0.010f * sc;
     const float icon_x0 = mx_l;
@@ -289,11 +304,9 @@ class TouchControls {
     lay.btn_top_reset = {icon_x0 + 2.0f * (icon_w + icon_gap), icon_y0,
                          icon_x0 + 3.0f * icon_w + 2.0f * icon_gap, icon_y0 + icon_h};
 
-    // One centered six-button row. It sits just below the center HUD and setup pill,
-    // leaving the top-center readouts visible while keeping the mockup's compact bar.
-    const float center_hud_y1 = std::min(1.0f, 0.19f + in_t);
-    const float top_y0 = std::max({base_my, in_t + 0.012f, lay.setup_pill.y1 + 0.014f,
-                                   center_hud_y1 + 0.014f});
+    // Compact single row near the top edge. The previous row was pushed down
+    // over the road to avoid the center score HUD, which made this HUD look misplaced.
+    const float top_y0 = std::max({base_my, in_t + 0.012f, lay.setup_pill.y1 + 0.012f});
     const float top_y1 = top_y0 + 0.060f;
     const float cw = aspect <= 1.5f ? 0.070f : (aspect >= 2.0f ? 0.060f : 0.066f);
     const float cg = 0.005f;
@@ -305,10 +318,14 @@ class TouchControls {
     lay.btn_map    = {row_x0 + 3 * (cw + cg), top_y0, row_x0 + 3 * (cw + cg) + cw, top_y1};
     // The center bar is BTN / RW / RAD / MAP / RST / PHO.
     // On the right of the tachometer, pair look-back with camera as in the reference.
-    const float side_x1 = 1.0f - mx_r - 0.11f;
-    const float side_x0 = side_x1 - 0.060f;
-    lay.btn_look = {side_x0, 0.40f, side_x1, 0.47f};
-    lay.btn_camera = {side_x0, 0.49f, side_x1, 0.56f};
+    const float side_d = 0.094f * sc;
+    const float side_w = side_d / std::max(1.0f, aspect);
+    const float side_x1 = std::min(0.80f, 1.0f - mx_r - 0.15f);
+    const float side_x0 = side_x1 - side_w;
+    const float look_y0 = std::max(0.34f, in_t + 0.30f);
+    lay.btn_look = {side_x0, look_y0, side_x1, look_y0 + side_d};
+    lay.btn_camera = {side_x0, look_y0 + side_d + 0.018f, side_x1,
+                      look_y0 + 2.0f * side_d + 0.018f};
     // Reset and photo occupy the final two slots in the center bar.
     lay.btn_reset = {row_x0 + 4 * (cw + cg), top_y0,
                      row_x0 + 4 * (cw + cg) + cw, top_y1};
@@ -426,7 +443,7 @@ class TouchControls {
   // When `vp` is provided, draws in full physical viewport space inverted
   // through HudLayout so drawn pads match [0..1] touch hitboxes 1:1 on 20:9 phones.
   void build_overlay(ui::List& list, float screen_w, float screen_h, double now_s, bool demo_active = false,
-                     const TouchHudViewport* vp = nullptr) const;
+                     const TouchHudViewport* vp = nullptr, double fps = 0.0) const;
 
  private:
   enum class Role {
@@ -464,6 +481,9 @@ class TouchControls {
 
   TouchVisibility visibility_ = TouchVisibility::kAuto;
   TouchSteerMode steer_mode_ = TouchSteerMode::kButtons;
+  TouchHudPreset hud_preset_ = TouchHudPreset::kNeon;
+  bool show_fps_ = true;
+  bool glow_enabled_ = true;
   bool auto_accelerate_ = false;
   float scale_ = 1.0f;
   float opacity_ = 0.85f;
