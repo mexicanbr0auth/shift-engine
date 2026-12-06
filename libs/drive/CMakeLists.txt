@@ -21,6 +21,7 @@ add_library(shift_drive STATIC
   src/head_tracking.cpp
   src/telemetry_udp.cpp
   src/netplay.cpp
+  src/netplay_transport.cpp
   src/trainer.cpp
   src/motorsport_sim.cpp
   src/surface_types.cpp)

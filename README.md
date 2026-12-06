@@ -40,7 +40,7 @@ See [MALI_COMPATIBILITY.md](MALI_COMPATIBILITY.md), [MALI_WORKAROUNDS.md](MALI_W
 
 ## Android multiplayer prototype
 
-A separate experimental protocol for direct private-network free roam is being developed for two Android phones connected to the same ZeroTier network. The current increment adds a versioned/checksummed vehicle-state codec and synthetic validation tests; it does **not** yet provide an in-game host/join flow or playable network sessions. See [ANDROID_MULTIPLAYER.md](docs/ANDROID_MULTIPLAYER.md) for status and the next integration steps.
+A separate experimental protocol for direct private-network free roam is being developed for two Android phones connected to the same ZeroTier network. The current increment adds a versioned/checksummed vehicle-state codec and non-blocking one-peer UDP host/join transport, with synthetic validation tests; it does **not** yet provide an in-game host/join flow or playable network sessions. See [ANDROID_MULTIPLAYER.md](docs/ANDROID_MULTIPLAYER.md) for status and the next integration steps.
 
 ## Bring your own disc
 

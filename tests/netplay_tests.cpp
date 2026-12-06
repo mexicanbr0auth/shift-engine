@@ -2,7 +2,10 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <chrono>
+#include <thread>
 #include "drive/netplay.h"
+#include "drive/netplay_transport.h"
 int main(){
   int fail=0;
   auto check=[&](bool ok,const char*what){if(!ok){std::printf("FAIL %s\n",what);++fail;}};
@@ -16,5 +19,26 @@ int main(){
   bytes[32]^=1; check(!drive::netplay::decode(bytes.data(),bytes.size(),out),"reject corrupt packet");
   in.x=std::numeric_limits<float>::quiet_NaN(); check(!drive::netplay::encode(in,bytes),"reject NaN state");
   in.x=0;in.speed_mps=300;check(!drive::netplay::encode(in,bytes),"reject impossible speed");
+  // Two non-blocking localhost peers exercise endpoint pinning and state exchange.
+  {
+    using namespace std::chrono;
+    const uint16_t port=uint16_t(40000+(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count()%20000));
+    drive::netplay::PeerTransport host,client;std::string error;
+    check(host.open_host(port,0xCAFE,11,&error),"open UDP host");
+    check(client.open_join("127.0.0.1",port,0xCAFE,22,&error),"open UDP client");
+    drive::netplay::VehicleState cs{0xCAFE,22,1,7,4,0,9,0.3f,12},hs{};
+    bool got_host=false;
+    for(int i=0;i<100&&!got_host;++i){client.send(cs);got_host=host.receive(hs);if(!got_host)std::this_thread::sleep_for(milliseconds(2));}
+    check(got_host&&hs.peer==22&&hs.sequence==1,"host receives joining peer");
+    drive::netplay::VehicleState back{0xCAFE,11,1,8,5,0,10,0.5f,14},received{};
+    bool got_client=false;
+    for(int i=0;i<100&&!got_client;++i){host.send(back);got_client=client.receive(received);if(!got_client)std::this_thread::sleep_for(milliseconds(2));}
+    check(got_client&&received.peer==11&&client.connected()&&host.connected(),"host replies and peers connect");
+    cs.sequence=1;client.send(cs);std::this_thread::sleep_for(milliseconds(2));
+    check(!host.receive(hs),"drop duplicate sequence");
+    cs.sequence=2;client.send(cs);got_host=false;
+    for(int i=0;i<100&&!got_host;++i){got_host=host.receive(hs);if(!got_host)std::this_thread::sleep_for(milliseconds(2));}
+    check(got_host&&hs.sequence==2,"accept newer state");
+  }
   return fail?1:0;
 }

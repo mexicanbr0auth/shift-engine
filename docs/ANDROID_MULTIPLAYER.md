@@ -19,12 +19,18 @@ playing.
 `libs/drive/netplay.h` defines a fixed-width, versioned vehicle-state packet;
 `libs/drive/src/netplay.cpp` encodes/decodes its big-endian fields and CRC32.
 The decoder rejects malformed lengths, bad versions/checksums, NaN/Infinity,
-implausible coordinates, and excessive speed. `tests/netplay_tests.cpp` covers
-round-trip, truncation, corruption, and invalid numeric states.
+implausible coordinates, and excessive speed. `PeerTransport` provides a
+non-blocking one-peer UDP host/join transport. The host learns the peer endpoint
+only from a valid packet carrying the expected session code; subsequent packets
+from another endpoint are ignored. Join mode only accepts packets from the
+configured host address and port. Both sides reject duplicate and out-of-order
+sequence numbers, with wrap-safe comparison. The receiver drains at most 16
+datagrams per poll so malformed traffic cannot monopolize a frame. Unit tests
+cover codec validation and local UDP exchange.
 
-The codec is not yet connected to UDP sockets, the in-game Multiplayer menu,
-vehicle simulation, or remote-car rendering. Do not use this prototype as a
-claim that two phones can already race. The next integration step is a bounded
-UDP host/client transport, then remote guest-car interpolation in free roam.
+The transport is not yet connected to the in-game Multiplayer menu, vehicle
+simulation, or remote-car rendering. Do not use this prototype as a claim that
+two phones can already race. The next integration step is remote guest-car
+interpolation in free roam, then an in-game host/join flow.
 Race authority, collisions, shared progression, reconnects, and anti-cheat are
 out of scope for the first playable prototype.
