@@ -232,6 +232,8 @@ public class SetupActivity extends Activity {
     private SegmentedControl mSetTouchHudPresetSeg;
     private SegmentedControl mSetTouchScaleSeg;
     private SegmentedControl mSetTouchOpacitySeg;
+    private SegmentedControl mSetTouchPrimarySeg;
+    private SegmentedControl mSetTouchSecondarySeg;
     private SegmentedControl mSetTouchHudFpsSeg;
     private SegmentedControl mSetTouchHudGlowSeg;
     private SegmentedControl mSetDriverPrefSeg;
@@ -544,6 +546,13 @@ public class SetupActivity extends Activity {
         LauncherSettingsStore.writeAll(getSettingsFile(), mSettings);
         syncSettingsControls();
         updateDriverSummaryText();
+    }
+
+    private void updateOptionalSetting(String key, String value) {
+        if (value == null || "default".equalsIgnoreCase(value)) mSettings.remove(key);
+        else mSettings.put(key, value);
+        LauncherSettingsStore.writeAll(getSettingsFile(), mSettings);
+        syncSettingsControls();
     }
 
     private void updateTouchHudFlag(String enabledKey, String disabledKey, boolean enabled) {
@@ -1745,6 +1754,14 @@ public class SetupActivity extends Activity {
                 touchHudCard, "Preset",
                 LauncherSettingsStore.TOUCH_HUD_LABELS, LauncherSettingsStore.TOUCH_HUD_VALUES,
                 (i, val) -> updateSetting(LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, val));
+        mSetTouchPrimarySeg = addSegmentedSettingRow(
+                touchHudCard, "Primary color",
+                LauncherSettingsStore.TOUCH_PRIMARY_LABELS, LauncherSettingsStore.TOUCH_PRIMARY_VALUES,
+                (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_TOUCH_HUD_PRIMARY, val));
+        mSetTouchSecondarySeg = addSegmentedSettingRow(
+                touchHudCard, "Secondary color",
+                LauncherSettingsStore.TOUCH_SECONDARY_LABELS, LauncherSettingsStore.TOUCH_SECONDARY_VALUES,
+                (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_TOUCH_HUD_SECONDARY, val));
         mSetTouchScaleSeg = addSegmentedSettingRow(
                 touchHudCard, "Control size",
                 LauncherSettingsStore.TOUCH_SCALE_LABELS, LauncherSettingsStore.TOUCH_SCALE_VALUES,
@@ -1767,6 +1784,8 @@ public class SetupActivity extends Activity {
             updateSetting(LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, "neon");
             updateSetting(LauncherSettingsStore.KEY_TOUCH_SCALE, "100");
             updateSetting(LauncherSettingsStore.KEY_TOUCH_OPACITY, "85");
+            updateOptionalSetting(LauncherSettingsStore.KEY_TOUCH_HUD_PRIMARY, "default");
+            updateOptionalSetting(LauncherSettingsStore.KEY_TOUCH_HUD_SECONDARY, "default");
             updateTouchHudFlag(LauncherSettingsStore.KEY_TOUCH_HUD_FPS,
                     LauncherSettingsStore.KEY_NO_TOUCH_HUD_FPS, true);
             updateTouchHudFlag(LauncherSettingsStore.KEY_TOUCH_HUD_GLOW,
@@ -1864,11 +1883,19 @@ public class SetupActivity extends Activity {
         String hud = LauncherSettingsStore.getOrDefault(mSettings,
                 LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, "neon");
         int hudIdx = LauncherSettingsStore.indexOfValue(LauncherSettingsStore.TOUCH_HUD_VALUES, hud, 0);
+        String primary = LauncherSettingsStore.getOrDefault(mSettings,
+                LauncherSettingsStore.KEY_TOUCH_HUD_PRIMARY, "default");
+        int primaryIdx = LauncherSettingsStore.indexOfValue(LauncherSettingsStore.TOUCH_PRIMARY_VALUES, primary, 0);
+        String secondary = LauncherSettingsStore.getOrDefault(mSettings,
+                LauncherSettingsStore.KEY_TOUCH_HUD_SECONDARY, "default");
+        int secondaryIdx = LauncherSettingsStore.indexOfValue(LauncherSettingsStore.TOUCH_SECONDARY_VALUES, secondary, 0);
         String hudScale = LauncherSettingsStore.getOrDefault(mSettings, LauncherSettingsStore.KEY_TOUCH_SCALE, "100");
         int scaleIdx = LauncherSettingsStore.indexOfValue(LauncherSettingsStore.TOUCH_SCALE_VALUES, hudScale, 2);
         String hudOpacity = LauncherSettingsStore.getOrDefault(mSettings, LauncherSettingsStore.KEY_TOUCH_OPACITY, "85");
         int opacityIdx = LauncherSettingsStore.indexOfValue(LauncherSettingsStore.TOUCH_OPACITY_VALUES, hudOpacity, 3);
         setSegmentedIndex(mSetTouchHudPresetSeg, hudIdx);
+        setSegmentedIndex(mSetTouchPrimarySeg, primaryIdx);
+        setSegmentedIndex(mSetTouchSecondarySeg, secondaryIdx);
         setSegmentedIndex(mSetTouchScaleSeg, scaleIdx);
         setSegmentedIndex(mSetTouchOpacitySeg, opacityIdx);
         setSegmentedIndex(mSetTouchHudFpsSeg,

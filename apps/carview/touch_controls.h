@@ -52,8 +52,8 @@ struct TouchSafeInsets {
 
 // Converts a safe-area pixel/logical rectangle (e.g. from SDL_GetWindowSafeArea
 // or Android DisplayCutout) into normalized clamped edge insets.
-inline TouchSafeInsets touch_safe_insets_from_rect(int safe_x, int safe_y, int safe_w, int safe_h,
-                                                   int full_w, int full_h) {
+inline TouchSafeInsets touch_safe_insets_from_rect(int safe_x, int safe_y, int safe_w, int safe_h, int full_w,
+                                                   int full_h) {
   TouchSafeInsets out{};
   if (full_w <= 0 || full_h <= 0 || safe_w <= 0 || safe_h <= 0) return out;
   const float fw = float(full_w);
@@ -96,8 +96,7 @@ inline TouchPixelPoint touch_norm_to_coords(float nx, float ny, int live_w, int 
 
 // Unprojects SDL window coordinates (mx, my) into renderer_ui.cpp virtual UI
 // coordinates accounting for DPI scaling, 16:9 pillarboxing, hud_scale, and safe_zone.
-inline TouchPixelPoint window_to_ui_point(float mx, float my, int win_w, int win_h,
-                                          const TouchHudViewport& vp) {
+inline TouchPixelPoint window_to_ui_point(float mx, float my, int win_w, int win_h, const TouchHudViewport& vp) {
   const float dpx = (win_w > 0 && vp.phys_w > 0.0f) ? (vp.phys_w / float(win_w)) : 1.0f;
   const float dpy = (win_h > 0 && vp.phys_h > 0.0f) ? (vp.phys_h / float(win_h)) : 1.0f;
   const float px = mx * dpx;
@@ -110,6 +109,7 @@ inline TouchPixelPoint window_to_ui_point(float mx, float my, int win_w, int win
 // SDL_SENSOR_ACCEL (ax, ay, az), accounting for SDL display orientation and
 // portrait-natural phones vs landscape-natural tablets/handhelds.
 bool parse_touch_hud_preset(std::string_view value, TouchHudPreset& out);
+bool parse_touch_hud_color(std::string_view value, uint32_t& rgba_out);
 
 float compute_tilt_roll_rad(float ax, float ay, float az, int sdl_display_orientation,
                             bool landscape_natural_device = false);
@@ -117,11 +117,11 @@ float compute_tilt_roll_rad(float ax, float ay, float az, int sdl_display_orient
 struct TouchLayout {
   TouchRect steer_left;
   TouchRect steer_right;
-  TouchRect steer_zone;    // floating thumbstick activation region
+  TouchRect steer_zone;  // floating thumbstick activation region
   TouchRect throttle;
   TouchRect brake;
   TouchRect handbrake;
-  TouchRect clutch;        // Manual + Clutch pedal (shown when shifting == 2)
+  TouchRect clutch;  // Manual + Clutch pedal (shown when shifting == 2)
   TouchRect shift_up;
   TouchRect shift_down;
   TouchRect btn_activate;  // contextual Activate / Enter / H2H (X) button
@@ -133,11 +133,11 @@ struct TouchLayout {
   TouchRect btn_camera;
   TouchRect btn_rewind;
   TouchRect btn_radio;
-  TouchRect btn_mode;      // cycles Buttons / Thumbstick / Tilt
+  TouchRect btn_mode;  // cycles Buttons / Thumbstick / Tilt
   TouchRect btn_top_camera;
   TouchRect btn_top_reset;
-  TouchRect setup_pill;    // Android top-center safe-bar SETUP pill
-  TouchRect performance;   // compact, optional frame-rate readout
+  TouchRect setup_pill;   // Android top-center safe-bar SETUP pill
+  TouchRect performance;  // compact, optional frame-rate readout
 };
 
 struct TouchDriveOutput {
@@ -188,6 +188,12 @@ class TouchControls {
   TouchHudPreset hud_preset() const { return hud_preset_; }
   void set_show_fps(bool show) { show_fps_ = show; }
   bool show_fps() const { return show_fps_; }
+  void set_hud_colors(uint32_t primary, uint32_t secondary) {
+    hud_primary_ = primary;
+    hud_secondary_ = secondary;
+  }
+  void set_hud_primary(uint32_t color) { hud_primary_ = color; }
+  void set_hud_secondary(uint32_t color) { hud_secondary_ = color; }
   void set_glow_enabled(bool enabled) { glow_enabled_ = enabled; }
   bool glow_enabled() const { return glow_enabled_; }
 
@@ -229,8 +235,8 @@ class TouchControls {
   const std::string& activate_prompt() const { return activate_prompt_; }
 
   // Computes aspect-ratio-aware layout (safe-area margins for phones, tablets, Odin).
-  static inline TouchLayout compute_layout(float screen_w, float screen_h,
-                                           TouchSafeInsets insets = {}, float user_scale = 1.0f) {
+  static inline TouchLayout compute_layout(float screen_w, float screen_h, TouchSafeInsets insets = {},
+                                           float user_scale = 1.0f) {
     TouchLayout lay;
     const float aspect = (screen_h > 1.0f) ? (screen_w / screen_h) : (16.0f / 9.0f);
     const float sc = std::clamp(user_scale, 0.80f, 1.30f);
@@ -244,7 +250,6 @@ class TouchControls {
     const float mx_r = std::max(base_mx, in_r + 0.012f);
     const float my_b = std::max(base_my, in_b + 0.014f);
     const float pad_w = (aspect >= 2.0f ? 0.086f : (aspect <= 1.5f ? 0.110f : 0.095f)) * sc;
-    const float pad_h = (aspect <= 1.5f ? 0.215f : 0.240f) * sc;
 
     // Compact circular steering buttons at the lower left, as in the mobile HUD reference.
     const float steer_d = (aspect >= 2.0f ? 0.132f : 0.142f) * sc;
@@ -252,8 +257,8 @@ class TouchControls {
     const float steer_y0 = steer_y1 - steer_d;
     const float steer_gap = 0.012f * sc;
     lay.steer_left = {mx_l, steer_y0, mx_l + steer_d / aspect, steer_y1};
-    lay.steer_right = {lay.steer_left.x1 + steer_gap, steer_y0,
-                       lay.steer_left.x1 + steer_gap + steer_d / aspect, steer_y1};
+    lay.steer_right = {lay.steer_left.x1 + steer_gap, steer_y0, lay.steer_left.x1 + steer_gap + steer_d / aspect,
+                       steer_y1};
     lay.steer_zone = {0.0f, std::min(0.62f, steer_y0 - 0.08f), 0.45f, 1.0f};
 
     const float tx1 = 1.0f - mx_r;
@@ -267,8 +272,7 @@ class TouchControls {
     const float bx1 = tx0 - 0.018f;
     const float bx0 = bx1 - round_d / aspect;
     lay.brake = {bx0, pedal_y1 - 0.105f * sc, bx1, pedal_y1};
-    lay.handbrake = {bx0, lay.brake.y0 - 0.018f - 0.095f * sc,
-                     bx1, lay.brake.y0 - 0.018f};
+    lay.handbrake = {bx0, lay.brake.y0 - 0.018f - 0.095f * sc, bx1, lay.brake.y0 - 0.018f};
 
     const float sh_w = pad_w * 0.56f;
     const float sh_h = 0.082f * sc;
@@ -289,8 +293,8 @@ class TouchControls {
     const float pill_w = aspect >= 2.0f ? 0.072f : (aspect <= 1.5f ? 0.110f : 0.088f);
     const float pill_y0 = std::max(0.008f, in_t + 0.004f);
     lay.setup_pill = {0.5f - pill_w * 0.5f, pill_y0, 0.5f + pill_w * 0.5f, pill_y0 + 0.056f};
-    lay.performance = {1.0f - in_r - 0.158f, std::max(0.008f, in_t + 0.010f),
-                       1.0f - in_r - 0.012f, std::max(0.008f, in_t + 0.075f)};
+    lay.performance = {1.0f - in_r - 0.158f, std::max(0.008f, in_t + 0.010f), 1.0f - in_r - 0.012f,
+                       std::max(0.008f, in_t + 0.075f)};
 
     // Three round utility buttons at top-left, matching the supplied HUD concept.
     const float icon_h = 0.092f * sc;
@@ -299,10 +303,9 @@ class TouchControls {
     const float icon_x0 = mx_l;
     const float icon_y0 = std::max(base_my, in_t + 0.012f);
     lay.btn_pause = {icon_x0, icon_y0, icon_x0 + icon_w, icon_y0 + icon_h};
-    lay.btn_top_camera = {icon_x0 + icon_w + icon_gap, icon_y0,
-                          icon_x0 + 2.0f * icon_w + icon_gap, icon_y0 + icon_h};
-    lay.btn_top_reset = {icon_x0 + 2.0f * (icon_w + icon_gap), icon_y0,
-                         icon_x0 + 3.0f * icon_w + 2.0f * icon_gap, icon_y0 + icon_h};
+    lay.btn_top_camera = {icon_x0 + icon_w + icon_gap, icon_y0, icon_x0 + 2.0f * icon_w + icon_gap, icon_y0 + icon_h};
+    lay.btn_top_reset = {icon_x0 + 2.0f * (icon_w + icon_gap), icon_y0, icon_x0 + 3.0f * icon_w + 2.0f * icon_gap,
+                         icon_y0 + icon_h};
 
     // Compact single row near the top edge. The previous row was pushed down
     // over the road to avoid the center score HUD, which made this HUD look misplaced.
@@ -312,10 +315,10 @@ class TouchControls {
     const float cg = 0.005f;
     const float row_w = 6.0f * cw + 5.0f * cg;
     const float row_x0 = 0.5f - 0.5f * row_w;
-    lay.btn_mode   = {row_x0 + 0 * (cw + cg), top_y0, row_x0 + 0 * (cw + cg) + cw, top_y1};
+    lay.btn_mode = {row_x0 + 0 * (cw + cg), top_y0, row_x0 + 0 * (cw + cg) + cw, top_y1};
     lay.btn_rewind = {row_x0 + 1 * (cw + cg), top_y0, row_x0 + 1 * (cw + cg) + cw, top_y1};
-    lay.btn_radio  = {row_x0 + 2 * (cw + cg), top_y0, row_x0 + 2 * (cw + cg) + cw, top_y1};
-    lay.btn_map    = {row_x0 + 3 * (cw + cg), top_y0, row_x0 + 3 * (cw + cg) + cw, top_y1};
+    lay.btn_radio = {row_x0 + 2 * (cw + cg), top_y0, row_x0 + 2 * (cw + cg) + cw, top_y1};
+    lay.btn_map = {row_x0 + 3 * (cw + cg), top_y0, row_x0 + 3 * (cw + cg) + cw, top_y1};
     // The center bar is BTN / RW / RAD / MAP / RST / PHO.
     // On the right of the tachometer, pair look-back with camera as in the reference.
     const float side_d = 0.094f * sc;
@@ -324,13 +327,10 @@ class TouchControls {
     const float side_x0 = side_x1 - side_w;
     const float look_y0 = std::max(0.34f, in_t + 0.30f);
     lay.btn_look = {side_x0, look_y0, side_x1, look_y0 + side_d};
-    lay.btn_camera = {side_x0, look_y0 + side_d + 0.018f, side_x1,
-                      look_y0 + 2.0f * side_d + 0.018f};
+    lay.btn_camera = {side_x0, look_y0 + side_d + 0.018f, side_x1, look_y0 + 2.0f * side_d + 0.018f};
     // Reset and photo occupy the final two slots in the center bar.
-    lay.btn_reset = {row_x0 + 4 * (cw + cg), top_y0,
-                     row_x0 + 4 * (cw + cg) + cw, top_y1};
-    lay.btn_photo = {row_x0 + 5 * (cw + cg), top_y0,
-                     row_x0 + 5 * (cw + cg) + cw, top_y1};
+    lay.btn_reset = {row_x0 + 4 * (cw + cg), top_y0, row_x0 + 4 * (cw + cg) + cw, top_y1};
+    lay.btn_photo = {row_x0 + 5 * (cw + cg), top_y0, row_x0 + 5 * (cw + cg) + cw, top_y1};
     return lay;
   }
 
@@ -484,6 +484,8 @@ class TouchControls {
   TouchHudPreset hud_preset_ = TouchHudPreset::kNeon;
   bool show_fps_ = true;
   bool glow_enabled_ = true;
+  uint32_t hud_primary_ = 0;
+  uint32_t hud_secondary_ = 0;
   bool auto_accelerate_ = false;
   float scale_ = 1.0f;
   float opacity_ = 0.85f;

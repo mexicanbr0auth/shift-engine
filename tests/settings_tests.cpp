@@ -997,12 +997,15 @@ int main() {
     // Android touch controls settings live on Controls tab and round-trip cleanly.
     carview::SettingsPage touch_p;
     touch_p.load({"--touch-controls", "on", "--touch-steer", "tilt", "--touch-auto-accel",
-                  "--touch-hud-preset", "minimal", "--no-touch-hud-fps", "--no-touch-hud-glow", "--touch-scale", "120", "--touch-opacity", "70", "--touch-tilt-sens", "150",
+                  "--touch-hud-preset", "minimal", "--touch-hud-primary", "#00D9FF",
+                  "--touch-hud-secondary", "#A840FF", "--no-touch-hud-fps", "--no-touch-hud-glow", "--touch-scale", "120", "--touch-opacity", "70", "--touch-tilt-sens", "150",
                   "--no-touch-haptics"});
     const auto tc_ls = touch_p.live_settings();
     CHECK(tc_ls.touch_controls_mode == 1);
     CHECK(tc_ls.touch_steer_mode == 2);
     CHECK(tc_ls.touch_hud_preset == "minimal");
+    CHECK(tc_ls.touch_hud_primary == "#00D9FF");
+    CHECK(tc_ls.touch_hud_secondary == "#A840FF");
     CHECK(!tc_ls.touch_hud_fps && !tc_ls.touch_hud_glow);
     CHECK(tc_ls.touch_auto_accel);
     CHECK(tc_ls.touch_scale_pct == 120);
@@ -1013,6 +1016,8 @@ int main() {
     CHECK(has(tc_toks, {"--touch-controls", "on"}));
     CHECK(has(tc_toks, {"--touch-steer", "tilt"}));
     CHECK(has(tc_toks, {"--touch-hud-preset", "minimal"}));
+    CHECK(has(tc_toks, {"--touch-hud-primary", "#00D9FF"}));
+    CHECK(has(tc_toks, {"--touch-hud-secondary", "#A840FF"}));
     CHECK(has(tc_toks, {"--no-touch-hud-fps"}));
     CHECK(has(tc_toks, {"--no-touch-hud-glow"}));
     CHECK(has(tc_toks, {"--touch-auto-accel"}));

@@ -454,6 +454,14 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
       carview::TouchHudPreset preset;
       if (carview::parse_touch_hud_preset(next(), preset)) touch_controls.set_hud_preset(preset);
     }
+    else if (a == "--touch-hud-primary" || a == "--touch-hud-secondary") {
+      uint32_t color = 0;
+      const std::string value = next();
+      if (carview::parse_touch_hud_color(value, color)) {
+        if (a == "--touch-hud-primary") touch_controls.set_hud_primary(color);
+        else touch_controls.set_hud_secondary(color);
+      }
+    }
     else if (a == "--no-touch-hud-fps") touch_controls.set_show_fps(false);
     else if (a == "--touch-hud-fps") touch_controls.set_show_fps(true);
     else if (a == "--no-touch-hud-glow") touch_controls.set_glow_enabled(false);

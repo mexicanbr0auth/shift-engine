@@ -302,6 +302,13 @@ bool DriveSession::handle_settings_and_media_event(const SDL_Event& e) {
                   app.touch_controls.set_hud_preset(hud_preset);
                 app.touch_controls.set_show_fps(ls.touch_hud_fps);
                 app.touch_controls.set_glow_enabled(ls.touch_hud_glow);
+                uint32_t hud_color = 0;
+                if (carview::parse_touch_hud_color(ls.touch_hud_primary, hud_color))
+                  app.touch_controls.set_hud_primary(hud_color);
+                else app.touch_controls.set_hud_primary(0);
+                if (carview::parse_touch_hud_color(ls.touch_hud_secondary, hud_color))
+                  app.touch_controls.set_hud_secondary(hud_color);
+                else app.touch_controls.set_hud_secondary(0);
                 app.touch_controls.set_tilt_sensitivity(float(ls.touch_tilt_sens_pct) * 0.01f);
                 app.touch_controls.set_haptics(ls.touch_haptics);
                 minimap_at = -1;

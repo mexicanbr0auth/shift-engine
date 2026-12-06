@@ -26,6 +26,8 @@ public final class LauncherSettingsStore {
     public static final String KEY_TOUCH_CONTROLS = "touch-controls";
     public static final String KEY_TOUCH_STEER = "touch-steer";
     public static final String KEY_TOUCH_HUD_PRESET = "touch-hud-preset";
+    public static final String KEY_TOUCH_HUD_PRIMARY = "touch-hud-primary";
+    public static final String KEY_TOUCH_HUD_SECONDARY = "touch-hud-secondary";
     public static final String KEY_TOUCH_SCALE = "touch-scale";
     public static final String KEY_TOUCH_OPACITY = "touch-opacity";
     public static final String KEY_TOUCH_HUD_FPS = "touch-hud-fps";
@@ -59,6 +61,10 @@ public final class LauncherSettingsStore {
     public static final String[] TOUCH_SCALE_VALUES = { "80", "90", "100", "110", "120", "130" };
     public static final String[] TOUCH_OPACITY_LABELS = { "40%", "55%", "70%", "85%", "100%" };
     public static final String[] TOUCH_OPACITY_VALUES = { "40", "55", "70", "85", "100" };
+    public static final String[] TOUCH_PRIMARY_LABELS = { "Preset", "Violet", "Cyan", "Magenta", "Amber" };
+    public static final String[] TOUCH_PRIMARY_VALUES = { "default", "#A840FF", "#00D9FF", "#F90064", "#FFB81C" };
+    public static final String[] TOUCH_SECONDARY_LABELS = { "Preset", "Cyan", "Violet", "Blue", "White" };
+    public static final String[] TOUCH_SECONDARY_VALUES = { "default", "#00D9FF", "#A840FF", "#2C8CE8", "#F5F7FF" };
 
     public static final String[] FPS_LABELS = { "30", "40", "60", "120", "Display" };
     public static final String[] FPS_VALUES = { "30", "40", "60", "120", "display" };

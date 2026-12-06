@@ -898,6 +898,26 @@ void DriveSession::init_session() {
         SettingsPage boot_sp;
         boot_sp.load(merged_settings_tokens);
         boot_live_settings = boot_sp.live_settings();
+        app.touch_controls.set_visibility(
+            TouchVisibility(std::clamp(boot_live_settings.touch_controls_mode, 0, 2)));
+        app.touch_controls.set_steer_mode(
+            TouchSteerMode(std::clamp(boot_live_settings.touch_steer_mode, 0, 2)));
+        app.touch_controls.set_auto_accelerate(boot_live_settings.touch_auto_accel);
+        app.touch_controls.set_scale(float(boot_live_settings.touch_scale_pct) * 0.01f);
+        app.touch_controls.set_opacity(float(boot_live_settings.touch_opacity_pct) * 0.01f);
+        app.touch_controls.set_show_fps(boot_live_settings.touch_hud_fps);
+        app.touch_controls.set_glow_enabled(boot_live_settings.touch_hud_glow);
+        app.touch_controls.set_haptics(boot_live_settings.touch_haptics);
+        app.touch_controls.set_show_shift_paddles(boot_live_settings.controls.assists.shifting > 0);
+        app.touch_controls.set_show_clutch(boot_live_settings.controls.assists.shifting == 2);
+        TouchHudPreset touch_hud_preset = TouchHudPreset::kNeon;
+        if (parse_touch_hud_preset(boot_live_settings.touch_hud_preset, touch_hud_preset))
+          app.touch_controls.set_hud_preset(touch_hud_preset);
+        uint32_t touch_hud_color = 0;
+        if (parse_touch_hud_color(boot_live_settings.touch_hud_primary, touch_hud_color))
+          app.touch_controls.set_hud_primary(touch_hud_color);
+        if (parse_touch_hud_color(boot_live_settings.touch_hud_secondary, touch_hud_color))
+          app.touch_controls.set_hud_secondary(touch_hud_color);
         if (app.slice12_modded_save) boot_live_settings.trainer_cheats = true;
         slice12.trainer.config.cheats_enabled = boot_live_settings.trainer_cheats;
         slice12.trainer.config.popularity_multiplier = boot_live_settings.trainer_popularity_mult;

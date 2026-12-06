@@ -85,6 +85,8 @@ struct LiveSettings {
   int touch_controls_mode = 0;   // 0=auto, 1=on, 2=off
   int touch_steer_mode = 0;      // 0=buttons, 1=thumbstick, 2=tilt
   std::string touch_hud_preset = "neon";
+  std::string touch_hud_primary;
+  std::string touch_hud_secondary;
   bool touch_hud_fps = true;
   bool touch_hud_glow = true;
   bool touch_auto_accel = false;

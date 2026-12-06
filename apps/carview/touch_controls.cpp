@@ -26,8 +26,7 @@ TouchRect visual_rect(const TouchRect& r, bool pressed) {
   if (!pressed) return r;
   const float cx = r.cx(), cy = r.cy();
   const float scale = 0.96f;
-  return {cx + (r.x0 - cx) * scale, cy + (r.y0 - cy) * scale,
-          cx + (r.x1 - cx) * scale, cy + (r.y1 - cy) * scale};
+  return {cx + (r.x0 - cx) * scale, cy + (r.y0 - cy) * scale, cx + (r.x1 - cx) * scale, cy + (r.y1 - cy) * scale};
 }
 
 void draw_touch_pad(ui::List& l, const TouchRect& r, float ox, float oy, float w, float h, std::string_view label,
@@ -38,20 +37,19 @@ void draw_touch_pad(ui::List& l, const TouchRect& r, float ox, float oy, float w
   const float radius = std::min((x1 - x0), (y1 - y0)) * 0.5f;
   const uint32_t accent = active_col;
   // Lightweight glass panel and SDF outlines; no textures or extra render pass.
-  if (glow) l.frame(x0 - s, y0 - s, x1 + s, y1 + s, ui::fade(accent, 0.22 * op),
-                    2.8f * s, radius + s);
+  if (glow) l.frame(x0 - s, y0 - s, x1 + s, y1 + s, ui::fade(accent, 0.22 * op), 2.8f * s, radius + s);
   l.rect(x0, y0, x1, y1, ui::fade(kHudGlass, op), radius);
-  l.frame(x0, y0, x1, y1, ui::fade(accent, (pressed ? 0.96 : 0.72) * op),
-          (pressed ? 2.0f : 1.25f) * s, radius);
-  if (fill_frac > 0.01f) {
+  l.frame(x0, y0, x1, y1, ui::fade(accent, (pressed ? 0.96 : 0.72) * op), (pressed ? 2.0f : 1.25f) * s, radius);
+  if (fill_frac > 0.01f && (label == "GAS" || label == "AUTO")) {
     const float inset = std::max(3.0f * s, radius * 0.10f);
     const float inner_h = std::max(0.0f, y1 - y0 - inset * 2.0f);
     const float fh = inner_h * std::clamp(fill_frac, 0.0f, 1.0f);
-    if (fh > 0.0f) l.rect(x0 + inset, y1 - inset - fh, x1 - inset, y1 - inset,
-                          ui::fade(accent, (pressed ? 0.36 : 0.20) * op), std::min(radius * 0.6f, fh * 0.5f));
+    if (fh > 0.0f)
+      l.rect(x0 + inset, y1 - inset - fh, x1 - inset, y1 - inset, ui::fade(accent, (pressed ? 0.36 : 0.20) * op),
+             std::min(radius * 0.6f, fh * 0.5f));
   }
-  ui::TextStyle ts = ui4::style(ui::Font::kE, 15 * s,
-                                ui::fade(kHudWhite, (pressed ? 1.0 : 0.92) * op), ui::Align::kCenter);
+  ui::TextStyle ts =
+      ui4::style(ui::Font::kE, 15 * s, ui::fade(kHudWhite, (pressed ? 1.0 : 0.92) * op), ui::Align::kCenter);
   ui4::fit_text(label, ts, (x1 - x0) - 10 * s, 9 * s);
   l.text(0.5f * (x0 + x1), 0.5f * (y0 + y1) - 0.5f * ts.size, label, ts);
 }
@@ -62,11 +60,9 @@ void draw_touch_chip(ui::List& l, const TouchRect& r, float ox, float oy, float 
   const float x0 = ox + vr.x0 * w, y0 = oy + vr.y0 * h, x1 = ox + vr.x1 * w, y1 = oy + vr.y1 * h;
   const float op = std::clamp(opacity, 0.30f, 1.0f);
   const float radius = std::min((x1 - x0), (y1 - y0)) * 0.42f;
-  if (glow) l.frame(x0 - s, y0 - s, x1 + s, y1 + s, ui::fade(accent, 0.24 * op),
-                    2.6f * s, radius + s);
+  if (glow) l.frame(x0 - s, y0 - s, x1 + s, y1 + s, ui::fade(accent, 0.24 * op), 2.6f * s, radius + s);
   l.rect(x0, y0, x1, y1, ui::fade(kHudGlass, op), radius);
-  l.frame(x0, y0, x1, y1, ui::fade(accent, (pressed ? 0.96 : 0.74) * op),
-          (pressed ? 1.8f : 1.25f) * s, radius);
+  l.frame(x0, y0, x1, y1, ui::fade(accent, (pressed ? 0.96 : 0.74) * op), (pressed ? 1.8f : 1.25f) * s, radius);
   ui::TextStyle ts = ui4::style(ui::Font::kE, 11.5f * s, ui::fade(kHudWhite, op), ui::Align::kCenter);
   ui4::fit_text(label, ts, (x1 - x0) - 8 * s, 8 * s);
   l.text(0.5f * (x0 + x1), 0.5f * (y0 + y1) - 0.5f * ts.size, label, ts);
@@ -74,8 +70,7 @@ void draw_touch_chip(ui::List& l, const TouchRect& r, float ox, float oy, float 
 
 }  // namespace
 
-float compute_tilt_roll_rad(float ax, float ay, float az, int sdl_display_orientation,
-                            bool landscape_natural_device) {
+float compute_tilt_roll_rad(float ax, float ay, float az, int sdl_display_orientation, bool landscape_natural_device) {
   if (landscape_natural_device) {
     // Landscape-natural tablets / handhelds: natural +X = right, +Y = up.
     // Tilting clockwise (steer right) yields -ax in normal landscape, +ax when flipped 180 deg.
@@ -91,37 +86,84 @@ float compute_tilt_roll_rad(float ax, float ay, float az, int sdl_display_orient
 
 bool parse_touch_hud_preset(std::string_view value, TouchHudPreset& out) {
   const std::string v = lower_s(std::string(value));
-  if (v == "classic") out = TouchHudPreset::kClassic;
-  else if (v == "neon") out = TouchHudPreset::kNeon;
-  else if (v == "minimal") out = TouchHudPreset::kMinimal;
-  else if (v == "performance") out = TouchHudPreset::kPerformance;
-  else if (v == "custom") out = TouchHudPreset::kCustom;
-  else return false;
+  if (v == "classic")
+    out = TouchHudPreset::kClassic;
+  else if (v == "neon")
+    out = TouchHudPreset::kNeon;
+  else if (v == "minimal")
+    out = TouchHudPreset::kMinimal;
+  else if (v == "performance")
+    out = TouchHudPreset::kPerformance;
+  else if (v == "custom")
+    out = TouchHudPreset::kCustom;
+  else
+    return false;
+  return true;
+}
+
+bool parse_touch_hud_color(std::string_view value, uint32_t& rgba_out) {
+  if (!value.empty() && value.front() == '#') value.remove_prefix(1);
+  if (value.size() != 6) return false;
+  uint32_t rgb = 0;
+  for (const char ch : value) {
+    rgb <<= 4;
+    if (ch >= '0' && ch <= '9')
+      rgb |= uint32_t(ch - '0');
+    else if (ch >= 'a' && ch <= 'f')
+      rgb |= uint32_t(ch - 'a' + 10);
+    else if (ch >= 'A' && ch <= 'F')
+      rgb |= uint32_t(ch - 'A' + 10);
+    else
+      return false;
+  }
+  rgba_out = 0xFF000000u | rgb;
   return true;
 }
 
 const char* touch_steer_mode_name(TouchSteerMode m) {
   switch (m) {
-    case TouchSteerMode::kButtons: return "BTN";
-    case TouchSteerMode::kThumbstick: return "STICK";
-    case TouchSteerMode::kTilt: return "TILT";
-    default: return "BTN";
+    case TouchSteerMode::kButtons:
+      return "BTN";
+    case TouchSteerMode::kThumbstick:
+      return "STICK";
+    case TouchSteerMode::kTilt:
+      return "TILT";
+    default:
+      return "BTN";
   }
 }
 
 bool parse_touch_visibility(const std::string& s, TouchVisibility& out) {
   const std::string l = lower_s(s);
-  if (l == "auto") { out = TouchVisibility::kAuto; return true; }
-  if (l == "on" || l == "always" || l == "1") { out = TouchVisibility::kAlwaysOn; return true; }
-  if (l == "off" || l == "0") { out = TouchVisibility::kOff; return true; }
+  if (l == "auto") {
+    out = TouchVisibility::kAuto;
+    return true;
+  }
+  if (l == "on" || l == "always" || l == "1") {
+    out = TouchVisibility::kAlwaysOn;
+    return true;
+  }
+  if (l == "off" || l == "0") {
+    out = TouchVisibility::kOff;
+    return true;
+  }
   return false;
 }
 
 bool parse_touch_steer_mode(const std::string& s, TouchSteerMode& out) {
   const std::string l = lower_s(s);
-  if (l == "buttons" || l == "btn") { out = TouchSteerMode::kButtons; return true; }
-  if (l == "stick" || l == "thumbstick" || l == "wheel") { out = TouchSteerMode::kThumbstick; return true; }
-  if (l == "tilt" || l == "gyro") { out = TouchSteerMode::kTilt; return true; }
+  if (l == "buttons" || l == "btn") {
+    out = TouchSteerMode::kButtons;
+    return true;
+  }
+  if (l == "stick" || l == "thumbstick" || l == "wheel") {
+    out = TouchSteerMode::kThumbstick;
+    return true;
+  }
+  if (l == "tilt" || l == "gyro") {
+    out = TouchSteerMode::kTilt;
+    return true;
+  }
   return false;
 }
 
@@ -150,8 +192,8 @@ bool TouchControls::handle_sdl_event(const SDL_Event& e, float screen_w, float s
   return false;
 }
 
-bool TouchControls::on_finger_down(int64_t finger_id, float nx, float ny, float screen_w, float screen_h,
-                                   double now_s, uint64_t touch_id) {
+bool TouchControls::on_finger_down(int64_t finger_id, float nx, float ny, float screen_w, float screen_h, double now_s,
+                                   uint64_t touch_id) {
   if (visibility_ == TouchVisibility::kOff) return false;
   nx = std::clamp(nx, 0.0f, 1.0f);
   ny = std::clamp(ny, 0.0f, 1.0f);
@@ -216,10 +258,14 @@ bool TouchControls::on_finger_down(int64_t finger_id, float nx, float ny, float 
     }
   }
   if (role == Role::kNone) {
-    if (lay.throttle.contains(nx, ny)) role = Role::kThrottle;
-    else if (lay.brake.contains(nx, ny)) role = Role::kBrake;
-    else if (lay.handbrake.contains(nx, ny)) role = Role::kHandbrake;
-    else if (show_clutch_ && lay.clutch.contains(nx, ny)) role = Role::kClutch;
+    if (lay.throttle.contains(nx, ny))
+      role = Role::kThrottle;
+    else if (lay.brake.contains(nx, ny))
+      role = Role::kBrake;
+    else if (lay.handbrake.contains(nx, ny))
+      role = Role::kHandbrake;
+    else if (show_clutch_ && lay.clutch.contains(nx, ny))
+      role = Role::kClutch;
     else if (steer_mode_ == TouchSteerMode::kButtons &&
              (lay.steer_left.contains(nx, ny) || lay.steer_right.contains(nx, ny))) {
       role = Role::kSteerButtons;
@@ -235,10 +281,9 @@ bool TouchControls::on_finger_down(int64_t finger_id, float nx, float ny, float 
                  fingers_.end());
   fingers_.push_back({touch_id, finger_id, role, nx, ny, nx, ny});
   if (role != Role::kNone) {
-    const int strength = (role == Role::kShiftUp || role == Role::kShiftDown || role == Role::kHandbrake ||
-                          role == Role::kActivate)
-                             ? 2
-                             : 1;
+    const int strength =
+        (role == Role::kShiftUp || role == Role::kShiftDown || role == Role::kHandbrake || role == Role::kActivate) ? 2
+                                                                                                                    : 1;
     trigger_haptic(strength);
   }
   recompute_output(last_screen_w_, last_screen_h_, now_s);
@@ -353,7 +398,9 @@ bool TouchControls::visible(double now_s) const {
   return (now_s - last_touch_s_) <= kAutoHideSeconds;
 }
 
-TouchDriveOutput TouchControls::output() const { return out_; }
+TouchDriveOutput TouchControls::output() const {
+  return out_;
+}
 
 TouchActions TouchControls::consume_actions() {
   TouchActions a = pending_actions_;
@@ -444,8 +491,8 @@ void TouchControls::recompute_output(float screen_w, float screen_h, double now_
   out_.look_back = look_back;
 }
 
-void TouchControls::build_overlay(ui::List& l, float screen_w, float screen_h, double now_s,
-                                  bool demo_active, const TouchHudViewport* vp, double fps) const {
+void TouchControls::build_overlay(ui::List& l, float screen_w, float screen_h, double now_s, bool demo_active,
+                                  const TouchHudViewport* vp, double fps) const {
   if (!demo_active && !visible(now_s)) return;
   float ox = 0.0f, oy = 0.0f, draw_w = screen_w, draw_h = screen_h;
   float phys_w = screen_w, phys_h = screen_h;
@@ -470,8 +517,14 @@ void TouchControls::build_overlay(ui::List& l, float screen_w, float screen_h, d
   const float op = demo_active ? 1.0f : opacity_;
   const bool classic = hud_preset_ == TouchHudPreset::kClassic;
   const bool neutral = hud_preset_ == TouchHudPreset::kMinimal || hud_preset_ == TouchHudPreset::kPerformance;
-  const uint32_t hud_purple = classic ? ui4::kPink : neutral ? ui::rgba(155, 158, 174) : kHudPurple;
-  const uint32_t hud_cyan = classic ? ui4::kBlue : neutral ? ui::rgba(195, 199, 212) : kHudCyan;
+  const uint32_t hud_purple = hud_primary_ ? hud_primary_
+                                           : (classic   ? ui4::kPink
+                                              : neutral ? ui::rgba(155, 158, 174)
+                                                        : kHudPurple);
+  const uint32_t hud_cyan = hud_secondary_ ? hud_secondary_
+                                           : (classic   ? ui4::kBlue
+                                              : neutral ? ui::rgba(195, 199, 212)
+                                                        : kHudCyan);
   if (show_fps_ && fps > 0.0) {
     const float x0 = ox + lay.performance.x0 * draw_w, y0 = oy + lay.performance.y0 * draw_h;
     const float x1 = ox + lay.performance.x1 * draw_w, y1 = oy + lay.performance.y1 * draw_h;
@@ -491,10 +544,10 @@ void TouchControls::build_overlay(ui::List& l, float screen_w, float screen_h, d
 
   // Steering controls (left side)
   if (steer_mode_ == TouchSteerMode::kButtons) {
-    draw_touch_pad(l, lay.steer_left, ox, oy, draw_w, draw_h, "<", steer < -0.1,
-                   steer < -0.1 ? float(-steer) : 0.0f, hud_purple, s, op, glow_enabled_);
-    draw_touch_pad(l, lay.steer_right, ox, oy, draw_w, draw_h, ">", steer > 0.1,
-                   steer > 0.1 ? float(steer) : 0.0f, hud_purple, s, op, glow_enabled_);
+    draw_touch_pad(l, lay.steer_left, ox, oy, draw_w, draw_h, "<", steer < -0.1, steer < -0.1 ? float(-steer) : 0.0f,
+                   hud_purple, s, op, glow_enabled_);
+    draw_touch_pad(l, lay.steer_right, ox, oy, draw_w, draw_h, ">", steer > 0.1, steer > 0.1 ? float(steer) : 0.0f,
+                   hud_purple, s, op, glow_enabled_);
   } else if (steer_mode_ == TouchSteerMode::kThumbstick) {
     const float R = 68.0f * s * scale_;
     const float knob_r = 25.0f * s * scale_;
@@ -537,35 +590,66 @@ void TouchControls::build_overlay(ui::List& l, float screen_w, float screen_h, d
   draw_touch_pad(l, lay.throttle, ox, oy, draw_w, draw_h, auto_accelerate_ ? "AUTO" : "GAS", thr > 0.05, float(thr),
                  hud_cyan, s, op, glow_enabled_);
   draw_touch_pad(l, lay.brake, ox, oy, draw_w, draw_h, "BRK", brk > 0.05, float(brk), hud_purple, s, op, glow_enabled_);
-  draw_touch_pad(l, lay.handbrake, ox, oy, draw_w, draw_h, "HB", hb, hb ? 1.0f : 0.0f, hud_purple, s, op, glow_enabled_);
+  draw_touch_pad(l, lay.handbrake, ox, oy, draw_w, draw_h, "HB", hb, hb ? 1.0f : 0.0f, hud_purple, s, op,
+                 glow_enabled_);
 
   bool su_p = false, sd_p = false, cl_p = false, act_p = false;
   bool look_p = false, reset_p = false, photo_p = false;
   bool mode_p = false, rw_p = false, cam_p = false, rad_p = false, map_p = false, pause_p = false;
   for (const auto& f : fingers_) {
     switch (f.role) {
-      case Role::kShiftUp: su_p = true; break;
-      case Role::kShiftDown: sd_p = true; break;
-      case Role::kClutch: cl_p = true; break;
-      case Role::kActivate: act_p = true; break;
-      case Role::kLookBack: look_p = true; break;
-      case Role::kReset: reset_p = true; break;
-      case Role::kPhoto: photo_p = true; break;
-      case Role::kMode: mode_p = true; break;
-      case Role::kRewind: rw_p = true; break;
-      case Role::kCamera: cam_p = true; break;
-      case Role::kRadio: rad_p = true; break;
-      case Role::kMap: map_p = true; break;
-      case Role::kPause: pause_p = true; break;
-      default: break;
+      case Role::kShiftUp:
+        su_p = true;
+        break;
+      case Role::kShiftDown:
+        sd_p = true;
+        break;
+      case Role::kClutch:
+        cl_p = true;
+        break;
+      case Role::kActivate:
+        act_p = true;
+        break;
+      case Role::kLookBack:
+        look_p = true;
+        break;
+      case Role::kReset:
+        reset_p = true;
+        break;
+      case Role::kPhoto:
+        photo_p = true;
+        break;
+      case Role::kMode:
+        mode_p = true;
+        break;
+      case Role::kRewind:
+        rw_p = true;
+        break;
+      case Role::kCamera:
+        cam_p = true;
+        break;
+      case Role::kRadio:
+        rad_p = true;
+        break;
+      case Role::kMap:
+        map_p = true;
+        break;
+      case Role::kPause:
+        pause_p = true;
+        break;
+      default:
+        break;
     }
   }
   if (show_clutch_) {
-    draw_touch_pad(l, lay.clutch, ox, oy, draw_w, draw_h, "CL", cl_p, cl_p ? 1.0f : 0.0f, hud_cyan, s, op, glow_enabled_);
+    draw_touch_pad(l, lay.clutch, ox, oy, draw_w, draw_h, "CL", cl_p, cl_p ? 1.0f : 0.0f, hud_cyan, s, op,
+                   glow_enabled_);
   }
   if (show_shift_paddles_) {
-    draw_touch_pad(l, lay.shift_up, ox, oy, draw_w, draw_h, "+", su_p, su_p ? 1.0f : 0.0f, hud_cyan, s, op, glow_enabled_);
-    draw_touch_pad(l, lay.shift_down, ox, oy, draw_w, draw_h, "-", sd_p, sd_p ? 1.0f : 0.0f, hud_cyan, s, op, glow_enabled_);
+    draw_touch_pad(l, lay.shift_up, ox, oy, draw_w, draw_h, "+", su_p, su_p ? 1.0f : 0.0f, hud_cyan, s, op,
+                   glow_enabled_);
+    draw_touch_pad(l, lay.shift_down, ox, oy, draw_w, draw_h, "-", sd_p, sd_p ? 1.0f : 0.0f, hud_cyan, s, op,
+                   glow_enabled_);
   }
   if (!activate_prompt_.empty()) {
     draw_touch_pad(l, lay.btn_activate, ox, oy, draw_w, draw_h, activate_prompt_, act_p, act_p ? 1.0f : 0.25f,
@@ -573,8 +657,7 @@ void TouchControls::build_overlay(ui::List& l, float screen_w, float screen_h, d
   }
 
   // Neon top action bar; the original actions and bindings are unchanged.
-  draw_touch_chip(l, lay.btn_mode, ox, oy, draw_w, draw_h, "BTN", mode_p, hud_purple, s,
-                  op, glow_enabled_);
+  draw_touch_chip(l, lay.btn_mode, ox, oy, draw_w, draw_h, "BTN", mode_p, hud_purple, s, op, glow_enabled_);
   draw_touch_chip(l, lay.btn_rewind, ox, oy, draw_w, draw_h, "RW", rw_p, hud_purple, s, op, glow_enabled_);
   draw_touch_chip(l, lay.btn_camera, ox, oy, draw_w, draw_h, "CAM", cam_p, hud_cyan, s, op, glow_enabled_);
   draw_touch_chip(l, lay.btn_radio, ox, oy, draw_w, draw_h, "RAD", rad_p, hud_purple, s, op, glow_enabled_);

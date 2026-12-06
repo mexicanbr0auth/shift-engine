@@ -16,9 +16,8 @@ namespace {
 
 void test_touch_layout_aspects() {
   // Verify safe normalized bounds across phone (20:9), handheld/Odin (16:9), and tablet (4:3).
-  const std::pair<float, float> sizes[] = {{2400.0f, 1080.0f}, {1920.0f, 1080.0f},
-                                                 {1600.0f, 720.0f}, {1280.0f, 720.0f},
-                                                 {2048.0f, 1536.0f}};
+  const std::pair<float, float> sizes[] = {
+      {2400.0f, 1080.0f}, {1920.0f, 1080.0f}, {1600.0f, 720.0f}, {1280.0f, 720.0f}, {2048.0f, 1536.0f}};
   for (auto [w, h] : sizes) {
     const auto lay = carview::TouchControls::compute_layout(w, h);
     assert(lay.steer_left.x0 > 0.0f && lay.steer_left.x1 < lay.steer_right.x0);
@@ -34,11 +33,10 @@ void test_touch_layout_aspects() {
     assert(mm.x0 >= 0.0f && mm.y0 >= 0.0f && mm.x1 <= 1.0f && mm.y1 <= 1.0f);
     assert(tach.x0 >= 0.0f && tach.y0 >= 0.0f && tach.x1 <= 1.0f && tach.y1 <= 1.0f);
     assert(!carview::TouchControls::rects_overlap(mm, tach));
-    const carview::TouchRect pads[] = {lay.steer_left, lay.steer_right, lay.throttle,  lay.brake,
-                                       lay.handbrake,  lay.shift_up,    lay.shift_down, lay.btn_mode,
-                                       lay.btn_rewind, lay.btn_camera,  lay.btn_radio, lay.btn_map,
-                                       lay.btn_pause, lay.btn_top_camera, lay.btn_top_reset,
-                                       lay.btn_reset, lay.btn_photo};
+    const carview::TouchRect pads[] = {
+        lay.steer_left, lay.steer_right,    lay.throttle,      lay.brake,      lay.handbrake, lay.shift_up,
+        lay.shift_down, lay.btn_mode,       lay.btn_rewind,    lay.btn_camera, lay.btn_radio, lay.btn_map,
+        lay.btn_pause,  lay.btn_top_camera, lay.btn_top_reset, lay.btn_reset,  lay.btn_photo};
     for (const auto& p : pads) {
       assert(!carview::TouchControls::rects_overlap(mm, p));
       assert(!carview::TouchControls::rects_overlap(tach, p));
@@ -64,6 +62,9 @@ void test_touch_layout_aspects() {
   assert(carview::parse_touch_hud_preset("neon", preset) && preset == carview::TouchHudPreset::kNeon);
   assert(carview::parse_touch_hud_preset("performance", preset) && preset == carview::TouchHudPreset::kPerformance);
   assert(!carview::parse_touch_hud_preset("unknown", preset));
+  uint32_t hud_color = 0;
+  assert(carview::parse_touch_hud_color("#A840FF", hud_color) && hud_color == 0xFFA840FFu);
+  assert(!carview::parse_touch_hud_color("#XYZ", hud_color));
   std::printf("  [ok] touch layout scaling, neon HUD preset and safe areas across landscape and tablet sizes\n");
 }
 
@@ -185,7 +186,8 @@ void test_android_presets_and_turnip() {
   assert(!mali_auto.using_custom_driver);
 
   // Vulkan 1.1 capability check
-  const auto cap = carview::evaluate_vulkan_capabilities("Adreno 740 (Turnip)", (1u << 22) | (1u << 12), true, true, false);
+  const auto cap =
+      carview::evaluate_vulkan_capabilities("Adreno 740 (Turnip)", (1u << 22) | (1u << 12), true, true, false);
   assert(cap.has_vulkan_1_1 && !cap.has_vulkan_1_3 && cap.eligible);
   assert(cap.report_line.find("VULKAN_CAPABILITY_REPORT") != std::string::npos);
 
@@ -197,9 +199,11 @@ void test_macos_shortcuts_and_portable() {
   using carview::PlatformShortcut;
   // On macOS, Cmd shortcuts match cleanly
   assert(carview::match_macos_shortcut(SDLK_COMMA, SDL_KMOD_LGUI, true) == PlatformShortcut::kSettings);
-  assert(carview::match_macos_shortcut(SDLK_F, SDL_KMOD_LGUI | SDL_KMOD_LCTRL, true) == PlatformShortcut::kToggleFullscreen);
+  assert(carview::match_macos_shortcut(SDLK_F, SDL_KMOD_LGUI | SDL_KMOD_LCTRL, true) ==
+         PlatformShortcut::kToggleFullscreen);
   assert(carview::match_macos_shortcut(SDLK_P, SDL_KMOD_LGUI | SDL_KMOD_LSHIFT, true) == PlatformShortcut::kPhotoMode);
-  assert(carview::match_macos_shortcut(SDLK_B, SDL_KMOD_LGUI | SDL_KMOD_LSHIFT, true) == PlatformShortcut::kBugBookmark);
+  assert(carview::match_macos_shortcut(SDLK_B, SDL_KMOD_LGUI | SDL_KMOD_LSHIFT, true) ==
+         PlatformShortcut::kBugBookmark);
   assert(carview::match_macos_shortcut(SDLK_B, SDL_KMOD_LGUI, true) == PlatformShortcut::kNone);
   assert(carview::match_macos_shortcut(SDLK_B, SDL_KMOD_LGUI | SDL_KMOD_LSHIFT, false) == PlatformShortcut::kNone);
   assert(carview::match_macos_shortcut(SDLK_T, SDL_KMOD_RGUI, true) == PlatformShortcut::kTrainerOrTime);
@@ -267,10 +271,10 @@ void test_android_lifecycle_and_world_polish() {
   // BUG-13: Compact smashable signs/posts are eligible for draw-level hiding;
   // long merged roadside fence batches (36 m), buildings, roads, terrain, and sky are protected
   // so smashing a sign never hides an adjacent intact fence whose collision remains.
-  assert(carview::Showroom::is_smashable_prop_draw(1u, 0u, 3.0f, 2.0f, 1.0f));       // small sign
-  assert(!carview::Showroom::is_smashable_prop_draw(1u, 0u, 36.0f, 2.2f, 0.8f));     // 36 m merged fence batch protected!
-  assert(!carview::Showroom::is_smashable_prop_draw(1u, 0u, 22.0f, 14.0f, 18.0f));  // tall building protected
-  assert(!carview::Showroom::is_smashable_prop_draw(2u, 0u, 5.0f, 2.0f, 5.0f));     // sky protected
+  assert(carview::Showroom::is_smashable_prop_draw(1u, 0u, 3.0f, 2.0f, 1.0f));    // small sign
+  assert(!carview::Showroom::is_smashable_prop_draw(1u, 0u, 36.0f, 2.2f, 0.8f));  // 36 m merged fence batch protected!
+  assert(!carview::Showroom::is_smashable_prop_draw(1u, 0u, 22.0f, 14.0f, 18.0f));       // tall building protected
+  assert(!carview::Showroom::is_smashable_prop_draw(2u, 0u, 5.0f, 2.0f, 5.0f));          // sky protected
   assert(!carview::Showroom::is_smashable_prop_draw(1048576u, 0u, 10.0f, 1.0f, 10.0f));  // road protected
   assert(!carview::Showroom::is_smashable_prop_draw(8u, 0u, 10.0f, 1.0f, 10.0f));        // splat terrain protected
   assert(!carview::Showroom::is_smashable_prop_draw(1u, 1u, 6.0f, 0.1f, 6.0f));          // decal protected

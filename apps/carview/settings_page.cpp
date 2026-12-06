@@ -211,6 +211,8 @@ constexpr Kept kKept[] = {
     {"touch-controls", true, "touch-controls"},
     {"touch-steer", true, "touch-steer"},
     {"touch-hud-preset", true, "touch-hud-preset"},
+    {"touch-hud-primary", true, "touch-hud-primary"},
+    {"touch-hud-secondary", true, "touch-hud-secondary"},
     {"touch-hud-fps", false, "touch-hud-fps"},
     {"no-touch-hud-fps", false, "touch-hud-fps"},
     {"touch-hud-glow", false, "touch-hud-glow"},
@@ -614,6 +616,16 @@ std::vector<SettingsPage::Row> SettingsPage::build() {
         {"minimal", {"--touch-hud-preset", "minimal"}},
         {"performance", {"--touch-hud-preset", "performance"}},
         {"custom", {"--touch-hud-preset", "custom"}}}},
+      {"touch HUD primary color",
+       {{"preset", {}}, {"violet", {"--touch-hud-primary", "#A840FF"}},
+        {"cyan", {"--touch-hud-primary", "#00D9FF"}},
+        {"magenta", {"--touch-hud-primary", "#F90064"}},
+        {"amber", {"--touch-hud-primary", "#FFB81C"}}}},
+      {"touch HUD secondary color",
+       {{"preset", {}}, {"cyan", {"--touch-hud-secondary", "#00D9FF"}},
+        {"violet", {"--touch-hud-secondary", "#A840FF"}},
+        {"blue", {"--touch-hud-secondary", "#2C8CE8"}},
+        {"white", {"--touch-hud-secondary", "#F5F7FF"}}}},
       {"touch HUD FPS", {{"on", {}}, {"off", {"--no-touch-hud-fps"}}}},
       {"touch HUD glow", {{"on", {}}, {"off", {"--no-touch-hud-glow"}}}},
       {"touch controls",
@@ -1771,6 +1783,8 @@ LiveSettings SettingsPage::live_settings() const {
   {
     const std::string hud = pick_val("touch HUD preset");
     ls.touch_hud_preset = hud.empty() ? "neon" : hud;
+    ls.touch_hud_primary = pick_val("touch HUD primary color");
+    ls.touch_hud_secondary = pick_val("touch HUD secondary color");
     ls.touch_hud_fps = pick_label("touch HUD FPS") != "off";
     ls.touch_hud_glow = pick_label("touch HUD glow") != "off";
     const std::string tc = pick_val("touch controls");
@@ -2173,6 +2187,8 @@ void SettingsPage::sync_from_live(const LiveSettings& live) {
   set_by_num("brake deadzone in", c.deadzones.brake_inside, 0.15);
   set_by_num("brake deadzone out", c.deadzones.brake_outside, 0.95);
   set_by_val("touch HUD preset", live.touch_hud_preset == "neon" ? "" : live.touch_hud_preset);
+  set_by_val("touch HUD primary color", live.touch_hud_primary);
+  set_by_val("touch HUD secondary color", live.touch_hud_secondary);
   set_by_label("touch HUD FPS", live.touch_hud_fps ? "on" : "off");
   set_by_label("touch HUD glow", live.touch_hud_glow ? "on" : "off");
   set_by_val("touch controls", live.touch_controls_mode == 1 ? "on" : (live.touch_controls_mode == 2 ? "off" : ""));
