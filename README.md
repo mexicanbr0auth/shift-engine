@@ -14,6 +14,30 @@ A native C++20 clean-room engine (Vulkan 1.3, Metal 3, DirectX 12, and WebGPU) f
 
 [Play in Browser (WebGPU)](https://arcanite24.github.io/shift-engine/play/) · [Download](https://github.com/arcanite24/shift-engine/releases/latest) · [Documentation](https://arcanite24.github.io/shift-engine/) · [Install guide](docs/player/INSTALL.md) · [Modding](docs/player/MODS.md) · [Benchmarks](docs/BENCHMARK.md)
 
+## Fork focus: Native Android ARM Mali
+
+This development fork of [arcanite24/shift-engine](https://github.com/arcanite24/shift-engine) focuses on Android ARM64 compatibility and performance with the device's **original system Vulkan driver** on ARM Mali GPUs. Development happens on `feature/mali-native-compat`; upstream history, credits, clean-room rules, and GPL-3.0-or-later licensing are preserved.
+
+For Mali, rendering uses Android's system Vulkan loader and proprietary ARM driver. The Mali path does not use PanVK, Turnip, Mesa as its rendering backend, or ANGLE. Other platforms and GPU backends remain part of the upstream engine. The fork does not include game files or alter the user's game assets.
+
+### Implemented in this fork
+
+- **Mali driver selection and reporting:** the Android launcher offers **System Vulkan — Mali Optimized**. Runtime detection uses Vulkan device and driver properties and actual feature/format support; Mali-specific diagnostics are local and use the `MaliCompat` log tag.
+- **Texture compatibility:** BC1–BC5 textures can fall back to the existing CPU decoders when the driver rejects the compressed image format. The fallback preserves mip levels, alpha/data channels, sRGB choice, and image-view swizzles. The multi-title upload path also decodes unsupported BC textures instead of substituting a gray placeholder.
+- **Vulkan upload correctness and cache:** image upload barriers and transfer-to-graphics queue synchronization were corrected. FH1 texture conversions use a bounded, persistent cache with validation and atomic replacement; the launcher can clear that cache.
+- **Graphics and diagnostics:** the launcher includes a Mali Balanced preset and Mali diagnostic/cache controls. A dynamic-resolution fallback now enables GPU timestamps when viewport DRS cannot be used with the active effects, and reacts faster to sustained overload. This changes render resolution adaptively; it does not remove game textures or materials.
+- **Touch HUD:** the in-game controls have a compact translucent neon redesign, responsive layout, preset/color/size/opacity options, and an optional FPS/frame-time panel. The draggable per-control layout editor is not implemented yet.
+- **Android CI:** [GitHub Actions](https://github.com/mexicanbr0auth/shift-engine/actions/workflows/android-arm64.yml) runs synthetic tests and builds, signs, and publishes ARM64 APK artifacts on successful builds.
+
+### Validation status
+
+- On the Samsung SM-A075M / Mali-G57 MC2, the Vulkan probe confirmed the proprietary driver and tested usable fallback formats. BC1–BC7 are unavailable natively; BC1–BC5 synthetic decoder vectors and shader validation passed. See [MALI_TEST_RESULTS.md](MALI_TEST_RESULTS.md) for details and limitations.
+- The Android ARM64 build and synthetic test workflow passed for commit `9f5f5806`.
+- The user confirmed that the game runs and the previously missing textures are now visible. Latest device feedback after the adaptive-resolution change reports about **35 FPS on Medium** and **25–30 FPS on Mali Balanced**. This is a user-reported smoke test, not a controlled benchmark, and does not demonstrate a performance improvement yet.
+- A controlled before/after run on the phone is still needed for GPU/CPU frame time, DRS scale, 1% lows, thermal behavior, and visual comparison. BC6H/BC7 handling, NEON decoder optimization, and ASTC/ETC2 transcoding are not claimed as implemented.
+
+See [MALI_COMPATIBILITY.md](MALI_COMPATIBILITY.md), [MALI_WORKAROUNDS.md](MALI_WORKAROUNDS.md), and [MALI_TEST_RESULTS.md](MALI_TEST_RESULTS.md) for the implementation notes, diagnostics, and test record.
+
 ## Bring your own disc
 
 This repository and its release packages contain **only independently written engine source code, tools, and compiled shaders**. They do **not** contain the game, extracted assets, executable modules, generated translations, or any copyrighted game data.
