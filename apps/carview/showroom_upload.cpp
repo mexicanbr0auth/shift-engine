@@ -1259,6 +1259,23 @@ void Showroom::queue_deferred_world_texture(std::shared_ptr<const WorldTextureDa
   const auto cap = texture_cap();
   entry.skip = modern::texture_levels_to_skip(entry.data->texture.levels[0].width,
                                               entry.data->texture.levels[0].height, entry.levels, cap);
+  bake::Texture converted;
+  std::string conversion_error;
+  if (!prepare_texture_upload(entry.data->texture, entry.data->srgb, entry.levels, entry.skip,
+                              converted, conversion_error)) {
+    add_note(std::move(conversion_error));
+    return;
+  }
+  if (!converted.levels.empty()) {
+    auto data = std::make_shared<WorldTextureData>();
+    data->record = rec;
+    data->cutout_alpha = entry.data->cutout_alpha;
+    data->srgb = converted.srgb;
+    data->texture = std::move(converted);
+    entry.levels = uint32_t(data->texture.levels.size());
+    entry.skip = 0;
+    entry.data = std::move(data);
+  }
   // Pre-create VkImage + VkImageView off the render thread (thread-safe Vulkan/VMA device calls)
   // so pump_deferred_uploads() does zero MTLTexture/vmaCreateImage work on the 120 Hz render thread.
   // On Emscripten WebGPU, GPUDevice lives exclusively on the render pthread; pump_deferred_uploads()

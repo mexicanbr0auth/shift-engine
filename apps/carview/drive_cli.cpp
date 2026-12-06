@@ -866,6 +866,15 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
         }
         if (motion_blur_flag < 0) motion_blur_flag = 0;
         if (dof_flag < 0) dof_flag = 0;
+      } else if (pl == "mali-balanced") {
+        if (!cli_aa_explicit) cli_graphics.aa = carview::modern::AaMode::kFxaaWorld;
+        if (!cli_texcap_explicit) cli_graphics.texture_cap = carview::modern::TextureCap::kFull;
+        if (!cli_scale_explicit) {
+          cli_graphics.scale = 0;
+          cli_graphics.base_540p = false;
+        }
+        if (motion_blur_flag < 0) motion_blur_flag = 0;
+        if (dof_flag < 0) dof_flag = 0;
       } else if (pl == "quality-30" || pl == "quality_30") {
         if (!cli_aa_explicit) cli_graphics.aa = carview::modern::AaMode::kFxaaWorld;
         if (!cli_vrs_explicit) cli_graphics.vrs = true;

@@ -27,13 +27,15 @@ public final class LauncherSettingsStore {
     public static final String KEY_TOUCH_STEER = "touch-steer";
     public static final String KEY_FPS_CAP = "fps-cap";
     public static final String KEY_VSYNC = "vsync";
+    public static final String KEY_MALI_DIAGNOSTICS = "android-mali-diagnostics";
+    public static final String KEY_MALI_CACHE = "android-mali-cache";
     public static final String KEY_GPU_DRIVER = "android-gpu-driver";
 
     public static final String[] PRESET_LABELS = {
-            "Low Power", "Performance 120", "Smooth 60", "Quality 30", "Best Graphics"
+            "Low Power", "Performance 120", "Smooth 60", "Quality 30", "Best Graphics", "Mali Balanced"
     };
     public static final String[] PRESET_VALUES = {
-            "low-power", "performance-120", "smooth-60", "quality-30", "ultra"
+            "low-power", "performance-120", "smooth-60", "quality-30", "ultra", "mali-balanced"
     };
 
     public static final String[] TOUCH_LABELS = { "Auto", "On", "Off" };
@@ -48,8 +50,8 @@ public final class LauncherSettingsStore {
     public static final String[] VSYNC_LABELS = { "FIFO", "Mailbox", "Immediate" };
     public static final String[] VSYNC_VALUES = { "fifo", "mailbox", "immediate" };
 
-    public static final String[] DRIVER_LABELS = { "Auto", "Turnip", "System" };
-    public static final String[] DRIVER_VALUES = { "auto", "turnip", "system" };
+    public static final String[] DRIVER_LABELS = { "Auto", "Turnip", "System", "System Vulkan — Mali Optimized" };
+    public static final String[] DRIVER_VALUES = { "auto", "turnip", "system", "mali-system" };
 
     public static final String[] GAME_IDS = { "fh1", "fh2", "fm3", "fm4" };
     public static final String[] GAME_BADGES = { "FH1", "FH2", "FM3", "FM4" };

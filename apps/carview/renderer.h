@@ -1013,6 +1013,7 @@ class Renderer {
     bool portability_subset = false;
     bool is_moltenvk = false;
     bool is_turnip = false;
+    bool is_mali_proprietary = false;
     bool has_timestamps = false;
   };
   const DeviceInfo& device_info() const { return device_info_; }

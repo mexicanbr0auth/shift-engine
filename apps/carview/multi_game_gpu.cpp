@@ -20,6 +20,7 @@
 #include "world_frag_spv.h"
 #include "world_opaque_frag_spv.h"
 #include "world_vert_spv.h"
+#include "vulkan_texture_formats.h"
 
 #include <algorithm>
 #include <cctype>
@@ -5173,7 +5174,7 @@ void MultiGameGpuHost::shutdown() {
 }
 
 bool MultiGameGpuHost::upload_rgba_image(const std::vector<fh1::RgbaImage>& levels, bool srgb, Renderer::Image& out,
-                                         std::string& error) {
+                                         std::string& error, VkComponentMapping components) {
   if (levels.empty() || levels[0].width == 0 || levels[0].height == 0) {
     error = "empty RGBA image";
     return false;
@@ -5207,7 +5208,12 @@ bool MultiGameGpuHost::upload_rgba_image(const std::vector<fh1::RgbaImage>& leve
     return false;
   }
   void* mapped = nullptr;
-  vmaMapMemory(r_.allocator_, staging.allocation, &mapped);
+  if (vmaMapMemory(r_.allocator_, staging.allocation, &mapped) != VK_SUCCESS) {
+    r_.destroy_buffer(staging);
+    r_.destroy_image(out);
+    error = "texture staging map failed";
+    return false;
+  }
   VkDeviceSize off = 0;
   std::vector<VkBufferImageCopy> copies;
   copies.reserve(mip_count);
@@ -5229,6 +5235,7 @@ bool MultiGameGpuHost::upload_rgba_image(const std::vector<fh1::RgbaImage>& leve
     pre.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     pre.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     pre.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    pre.srcQueueFamilyIndex = pre.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     pre.image = out.image;
     pre.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mip_count, 0, 1};
     VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
@@ -5246,6 +5253,7 @@ bool MultiGameGpuHost::upload_rgba_image(const std::vector<fh1::RgbaImage>& leve
     post.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
     post.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     post.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    dep.pImageMemoryBarriers = &post;
     vkCmdPipelineBarrier2(cmd, &dep);
   });
   r_.destroy_buffer(staging);
@@ -5259,6 +5267,7 @@ bool MultiGameGpuHost::upload_rgba_image(const std::vector<fh1::RgbaImage>& leve
   vi.image = out.image;
   vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
   vi.format = fmt;
+  vi.components = components;
   vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mip_count, 0, 1};
   if (vkCreateImageView(r_.device_, &vi, nullptr, &out.view) != VK_SUCCESS) {
     r_.destroy_image(out);
@@ -5275,12 +5284,32 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
     error = "empty WorldTexture";
     return false;
   }
-  const bool is_bc = (wtex.blocks.format != fh1::XdsBlockFormat::kRgba8);
-  if (is_bc && !r_.bc_compression_supported()) {
-    return upload_rgba_image({make_solid_rgba(165, 165, 165, 255)}, srgb, out, error);
-  }
-  const VkFormat fmt = vk_format_for_world_tex(wtex.blocks.format, srgb);
+  const auto& swizzle = wtex.blocks.swizzle;
+  const VkComponentMapping components{vk_swizzle(swizzle[0]), vk_swizzle(swizzle[1]),
+                                      vk_swizzle(swizzle[2]), vk_swizzle(swizzle[3])};
+  const auto format = wtex.blocks.format;
+  const bool is_bc = format != fh1::XdsBlockFormat::kRgba8;
+  const VkFormat fmt = vk_format_for_world_tex(format, srgb);
   const uint32_t mip_count = uint32_t(blevels.size());
+  const auto& base = blevels[0];
+  if (is_bc && (!r_.bc_compression_supported() ||
+                !sampled_texture_supported(r_.physical_, fmt, base.width, base.height, mip_count))) {
+    const bool color = srgb && format != fh1::XdsBlockFormat::kBc4 && format != fh1::XdsBlockFormat::kBc5;
+    const auto dst_format = vk_format_for_world_tex(fh1::XdsBlockFormat::kRgba8, color);
+    if (!sampled_texture_supported(r_.physical_, dst_format, base.width, base.height, mip_count)) {
+      error = "no supported format for WorldTexture";
+      return false;
+    }
+    std::vector<fh1::RgbaImage> decoded;
+    decoded.reserve(blevels.size());
+    for (const auto& level : blevels) {
+      if (!fh1::decode_linear_bc_level(format, level.width, level.height, level.blocks, decoded.emplace_back())) {
+        error = "invalid BC mip for WorldTexture";
+        return false;
+      }
+    }
+    return upload_rgba_image(decoded, color, out, error, components);
+  }
   VkDeviceSize total_bytes = 0;
   for (const auto& lv : blevels) total_bytes += lv.blocks.size();
   if (total_bytes == 0) {
@@ -5312,7 +5341,12 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
     return false;
   }
   void* mapped = nullptr;
-  vmaMapMemory(r_.allocator_, staging.allocation, &mapped);
+  if (vmaMapMemory(r_.allocator_, staging.allocation, &mapped) != VK_SUCCESS) {
+    r_.destroy_buffer(staging);
+    r_.destroy_image(out);
+    error = "texture staging map failed";
+    return false;
+  }
   VkDeviceSize off = 0;
   std::vector<VkBufferImageCopy> copies;
   copies.reserve(mip_count);
@@ -5334,6 +5368,7 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
     pre.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     pre.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     pre.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    pre.srcQueueFamilyIndex = pre.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     pre.image = out.image;
     pre.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mip_count, 0, 1};
     VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
@@ -5351,6 +5386,7 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
     post.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
     post.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     post.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    dep.pImageMemoryBarriers = &post;
     vkCmdPipelineBarrier2(cmd, &dep);
   });
   r_.destroy_buffer(staging);
@@ -5364,6 +5400,7 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
   vi.image = out.image;
   vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
   vi.format = fmt;
+  vi.components = components;
   vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mip_count, 0, 1};
   if (vkCreateImageView(r_.device_, &vi, nullptr, &out.view) != VK_SUCCESS) {
     r_.destroy_image(out);
@@ -5650,6 +5687,10 @@ bool MultiGameGpuHost::upload_environment_cubemap(const shift::vfs::VirtualFileS
   }
 
   const VkFormat fmt = VK_FORMAT_R16G16B16A16_SFLOAT;
+  if (!sampled_texture_supported(r_.physical_, fmt, kSize, kSize, kLevels, VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT, 6)) {
+    error = "unsupported environment cubemap format";
+    return false;
+  }
   VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
   ii.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
   ii.imageType = VK_IMAGE_TYPE_2D;
@@ -5676,7 +5717,12 @@ bool MultiGameGpuHost::upload_environment_cubemap(const shift::vfs::VirtualFileS
     return false;
   }
   void* mapped = nullptr;
-  vmaMapMemory(r_.allocator_, staging.allocation, &mapped);
+  if (vmaMapMemory(r_.allocator_, staging.allocation, &mapped) != VK_SUCCESS) {
+    r_.destroy_buffer(staging);
+    r_.destroy_image(env_cubemap_);
+    error = "cubemap staging map failed";
+    return false;
+  }
   std::memcpy(mapped, halfs.data(), size_t(bytes));
   vmaUnmapMemory(r_.allocator_, staging.allocation);
 
@@ -5687,6 +5733,7 @@ bool MultiGameGpuHost::upload_environment_cubemap(const shift::vfs::VirtualFileS
     pre.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     pre.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     pre.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    pre.srcQueueFamilyIndex = pre.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     pre.image = env_cubemap_.image;
     pre.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, kLevels, 0, 6};
     VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
@@ -5704,6 +5751,7 @@ bool MultiGameGpuHost::upload_environment_cubemap(const shift::vfs::VirtualFileS
     post.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
     post.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     post.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    dep.pImageMemoryBarriers = &post;
     vkCmdPipelineBarrier2(cmd, &dep);
   });
   r_.destroy_buffer(staging);

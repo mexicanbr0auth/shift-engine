@@ -146,28 +146,60 @@ bool Renderer::submit_once(const std::function<void(VkCommandBuffer)>& record) {
   }
   VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
   begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-  vkBeginCommandBuffer(cmd, &begin);
-  record(cmd);
-  vkEndCommandBuffer(cmd);
+  bool ok = vkBeginCommandBuffer(cmd, &begin) == VK_SUCCESS;
+  if (ok) {
+    record(cmd);
+    ok = vkEndCommandBuffer(cmd) == VK_SUCCESS;
+  }
   VkFenceCreateInfo fence_info{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
   VkFence fence = VK_NULL_HANDLE;
-  bool ok = vkCreateFence(device_, &fence_info, nullptr, &fence) == VK_SUCCESS;
+  VkFence upload_fence = VK_NULL_HANDLE;
+  VkSemaphore uploaded = VK_NULL_HANDLE;
+  if (ok) ok = vkCreateFence(device_, &fence_info, nullptr, &fence) == VK_SUCCESS;
+  const bool async = !render_thread && transfer_queue_ != VK_NULL_HANDLE;
+  if (ok && async) {
+    const VkSemaphoreCreateInfo semaphore_info{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    ok = vkCreateSemaphore(device_, &semaphore_info, nullptr, &uploaded) == VK_SUCCESS &&
+         vkCreateFence(device_, &fence_info, nullptr, &upload_fence) == VK_SUCCESS;
+  }
   if (ok) {
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &cmd;
-    const bool async = !render_thread && transfer_queue_ != VK_NULL_HANDLE;
-    VkQueue target_queue = async ? transfer_queue_ : queue_;
-    std::mutex& target_mutex = async ? transfer_queue_mutex_ : queue_mutex_;
-    {
-      // Dedicated mutex for transfer_queue_ keeps off-thread uploads decoupled from
-      // primary queue_ submits/presents; on single-queue devices, lock strictly around
-      // vkQueueSubmit so command recording and fence waits never hold queue_mutex_.
-      std::lock_guard<std::mutex> lock(target_mutex);
-      ok = vkQueueSubmit(target_queue, 1, &submit, fence) == VK_SUCCESS;
+    if (async) {
+      submit.signalSemaphoreCount = 1;
+      submit.pSignalSemaphores = &uploaded;
+      {
+        std::lock_guard<std::mutex> lock(transfer_queue_mutex_);
+        ok = vkQueueSubmit(transfer_queue_, 1, &submit, upload_fence) == VK_SUCCESS;
+      }
+      if (ok) {
+        // The semaphore makes the upload visible to later submissions on queue_.
+        // A host fence alone does not create this cross-queue memory dependency.
+        constexpr VkPipelineStageFlags stages = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+        VkSubmitInfo acquire{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        acquire.waitSemaphoreCount = 1;
+        acquire.pWaitSemaphores = &uploaded;
+        acquire.pWaitDstStageMask = &stages;
+        {
+          std::lock_guard<std::mutex> lock(queue_mutex_);
+          ok = vkQueueSubmit(queue_, 1, &acquire, fence) == VK_SUCCESS;
+        }
+        // Retire the upload command buffer and its fence even if the acquire submit failed.
+        const bool upload_done = vkWaitForFences(device_, 1, &upload_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
+        if (ok) ok = vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
+        ok = ok && upload_done;
+      }
+    } else {
+      {
+        std::lock_guard<std::mutex> lock(queue_mutex_);
+        ok = vkQueueSubmit(queue_, 1, &submit, fence) == VK_SUCCESS;
+      }
+      ok = ok && vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
     }
-    ok = ok && vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
   }
+  if (uploaded) vkDestroySemaphore(device_, uploaded, nullptr);
+  if (upload_fence) vkDestroyFence(device_, upload_fence, nullptr);
   if (fence) vkDestroyFence(device_, fence, nullptr);
   vkFreeCommandBuffers(device_, use_pool, 1, &cmd);
   give_back();

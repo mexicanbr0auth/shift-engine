@@ -2,6 +2,10 @@
 #define VMA_IMPLEMENTATION
 #endif
 #include "renderer_internal.h"
+#include "mali_diagnostics.h"
+#ifdef __ANDROID__
+#include "android_system_vulkan.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -259,7 +263,10 @@ bool Renderer::init(const Options& options, std::string& error) {
   // Optional Mesa Turnip / custom Adreno Vulkan driver loading via libadrenotools
   // (bypasses Android linker namespaces and W^X SELinux restrictions rootlessly).
   const char* drv = std::getenv("SHIFT_ANDROID_GPU_DRIVER");
-  const bool want_custom = drv && *drv && std::strcmp(drv, "system") != 0;
+  const bool custom_requested = drv && *drv && std::strcmp(drv, "system") != 0;
+  const bool system_mali = custom_requested && probe_android_system_vulkan().gpu.vendorID == 0x13b5;
+  const bool want_custom = custom_requested && !system_mali;
+  if (system_mali) mali_log("%s", "Using Android System Vulkan for ARM GPU");
 #if defined(SHIFT_HAS_ADRENOTOOLS)
   {
     const char* turbo_env = std::getenv("SHIFT_ANDROID_GPU_TURBO");
@@ -659,6 +666,8 @@ bool Renderer::pick_device(std::string& error) {
   }
   device_info_.api_version = props.apiVersion;
   device_info_.driver_version = props.driverVersion;
+  device_info_.is_mali_proprietary =
+      props.vendorID == 0x13b5 && drv_props.driverID == VK_DRIVER_ID_ARM_PROPRIETARY;
   device_info_.driver_name = drv_props.driverName;
   device_info_.driver_info = drv_props.driverInfo;
   device_info_.has_timestamps = timestamp_ns_ > 0.0;
@@ -739,6 +748,14 @@ bool Renderer::create_device(std::string& error) {
     VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
     p2.pNext = &di;
     vkGetPhysicalDeviceProperties2(physical_, &p2);
+    if (device_info_.is_mali_proprietary && mali_diagnostics_enabled()) {
+      mali_log("descriptorIndexing=%u runtimeArrays=%u sampledNonUniform=%u sampledNonUniformNative=%u "
+               "partiallyBound=%u sampledUpdateAfterBind=%u updateUnusedWhilePending=%u maxSampledPerStage=%u",
+               o12.descriptorIndexing, o12.runtimeDescriptorArray, o12.shaderSampledImageArrayNonUniformIndexing,
+               di.shaderSampledImageArrayNonUniformIndexingNative, o12.descriptorBindingPartiallyBound,
+               o12.descriptorBindingSampledImageUpdateAfterBind, o12.descriptorBindingUpdateUnusedWhilePending,
+               di.maxPerStageDescriptorUpdateAfterBindSampledImages);
+    }
     const bool allow_gpu_world = [] {
       if (const char* e = std::getenv("SHIFT_GPU_WORLD")) return *e != '0';
 #if defined(__ANDROID__) || defined(__APPLE__)
@@ -813,6 +830,14 @@ bool Renderer::create_device(std::string& error) {
       f2.features.textureCompressionBC = VK_TRUE;
       bc_compression_supported_ = true;
     }
+    if (device_info_.is_mali_proprietary) {
+      mali_log("%s vendor=%#x device=%#x driverID=%d driverVersion=%u.%u.%u (%s) BC=%d ETC2=%d ASTC_LDR=%d bindless=%d",
+               device_info_.device_name.c_str(), props.vendorID, props.deviceID, int(drv_props.driverID),
+               VK_VERSION_MAJOR(props.driverVersion), VK_VERSION_MINOR(props.driverVersion),
+               VK_VERSION_PATCH(props.driverVersion), device_info_.driver_info.c_str(),
+               int(offered.textureCompressionBC), int(offered.textureCompressionETC2),
+               int(offered.textureCompressionASTC_LDR), int(gpu_driven_));
+    }
     if (offered.depthClamp) {
       f2.features.depthClamp = VK_TRUE;
       depth_clamp_supported_ = true;
@@ -858,7 +883,9 @@ bool Renderer::create_device(std::string& error) {
     bool has_metal_objects_ext = false;
     bool has_as_ext = false, has_rq_ext = false, has_rtp_ext = false, has_dho_ext = false;
     bool has_rtm1_ext = false, has_omm_ext = false, has_ser_nv_ext = false, has_ser_ext = false;
+    const bool log_extensions = device_info_.is_mali_proprietary && mali_diagnostics_enabled();
     for (const auto& e : dev_exts) {
+      if (log_extensions) mali_log("offered extension %s (spec %u)", e.extensionName, e.specVersion);
       if (std::strcmp(e.extensionName, "VK_KHR_portability_subset") == 0) {
         extensions.push_back("VK_KHR_portability_subset");
         has_portability_subset = true;
@@ -1093,6 +1120,12 @@ bool Renderer::create_device(std::string& error) {
   info.pQueueCreateInfos = &queue;
   info.enabledExtensionCount = uint32_t(extensions.size());
   info.ppEnabledExtensionNames = extensions.data();
+  if (device_info_.is_mali_proprietary && mali_diagnostics_enabled()) {
+    for (const char* extension : extensions) mali_log("enabled extension %s", extension);
+    mali_log("enabled dynamicRendering=%u synchronization2=%u maintenance4=%u anisotropy=%u BC=%u queues=%u",
+             f13.dynamicRendering, f13.synchronization2, f13.maintenance4, f2.features.samplerAnisotropy,
+             f2.features.textureCompressionBC, family_queues);
+  }
   VK_TRY(vkCreateDevice(physical_, &info, nullptr, &device_), "vkCreateDevice");
   volkLoadDevice(device_);
   {

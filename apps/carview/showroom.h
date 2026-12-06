@@ -1453,6 +1453,8 @@ class Showroom {
     bool fallback_white = false;
   };
   bool upload_textures_batch(const std::vector<TextureUploadItem>& items, std::string& error);
+  bool prepare_texture_upload(const cars::bake::Texture& source, bool srgb, uint32_t levels, uint32_t skip,
+                              cars::bake::Texture& converted, std::string& error) const;
   bool create_texture_image(const cars::bake::Texture& texture, bool srgb, uint32_t levels, GpuTexture& out,
                             std::string& error, uint32_t skip = 0);
   // Makes the image, view and set of a world texture staged in `texels`

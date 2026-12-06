@@ -1082,6 +1082,13 @@ bool resolve_graphics_preset(std::string_view name, GraphicsPresetSpec& out) {
            modern::LodQuality::kMedium, modern::LodQuality::kHigh, 0.0f};
     return true;
   }
+  if (p == "mali-balanced") {
+    out = {"mali-balanced", 1, false, "low", true, 4.0f, 30, 0.25f,
+           modern::SsaoQuality::kLow, modern::ContactShadows::kOff, false, modern::VelocityBlur::kOff,
+           modern::ShadowPcss::kLow, modern::SsrQuality::kOff, modern::VolumetricFog::kQuarter, false,
+           modern::LodQuality::kMedium, modern::LodQuality::kMedium, 0.0f};
+    return true;
+  }
   if (p == "quality-30" || p == "quality_30") {
     out = {"quality-30", 4, false, "low", true, 8.0f, 30, 0.25f,
            modern::SsaoQuality::kLow, modern::ContactShadows::kLow, false, modern::VelocityBlur::kLow,

@@ -433,7 +433,7 @@ class MultiGameGpuHost {
   void draw_pbr_car_part(VkCommandBuffer cmd, const GpuCarAsset& asset, const PbrCarMesh& part, const float model[16],
                          const GpuCarPose& car, const CarPartDrawOpts& opts, VkPipeline& bound_pipe);
   bool upload_rgba_image(const std::vector<fh1::RgbaImage>& levels, bool srgb, Renderer::Image& out,
-                         std::string& error);
+                         std::string& error, VkComponentMapping components = {});
   bool upload_world_texture_image(const fh1::WorldTexture& wtex, bool srgb, Renderer::Image& out, std::string& error);
   bool allocate_world_mat_set(const std::array<VkImageView, 8>& views, VkDescriptorSet& out_set, std::string& error);
   bool upload_world_texture_entry(const fh1::WorldTexture& wtex, WorldTexEntry& out, std::string& error);

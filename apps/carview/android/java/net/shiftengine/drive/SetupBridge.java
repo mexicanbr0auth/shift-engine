@@ -16,6 +16,8 @@ public final class SetupBridge {
 
     private SetupBridge() {}
 
+    public static native String nativeSystemVulkanInfo();
+
     public static native String nativeInspectLibrary(String playDir, String stateDir);
 
     public static native String nativeExtractIsoFd(

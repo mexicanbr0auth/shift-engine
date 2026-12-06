@@ -302,6 +302,8 @@ public class DriveActivity extends SDLActivity {
             try {
                 Os.unsetenv("TU_DEBUG");
                 Os.unsetenv("SHIFT_ANDROID_GPU_DRIVER");
+                Os.unsetenv("SHIFT_MALI_DIAGNOSTICS");
+                Os.setenv("SHIFT_MALI_TEXTURE_CACHE", new File(getCacheDir(), "mali-textures").getPath(), true);
             } catch (Throwable ignored) {
             }
             String nativeLibDir = getApplicationInfo() != null ? getApplicationInfo().nativeLibraryDir : null;
@@ -323,6 +325,11 @@ public class DriveActivity extends SDLActivity {
                         settings, LauncherSettingsStore.KEY_GPU_DRIVER, "auto");
                 preset = LauncherSettingsStore.getOrDefault(
                         settings, LauncherSettingsStore.KEY_PRESET, "smooth-60");
+                Os.setenv("SHIFT_MALI_DIAGNOSTICS", LauncherSettingsStore.getOrDefault(
+                        settings, LauncherSettingsStore.KEY_MALI_DIAGNOSTICS, "0"), true);
+                if ("0".equals(LauncherSettingsStore.getOrDefault(settings, LauncherSettingsStore.KEY_MALI_CACHE, "1"))) {
+                    Os.unsetenv("SHIFT_MALI_TEXTURE_CACHE");
+                }
             }
             Intent launch = getIntent();
             boolean explicitTuDebug = false;
@@ -357,7 +364,7 @@ public class DriveActivity extends SDLActivity {
             boolean lowPower = "low-power".equals(preset) || "ultra-low".equals(preset) || "ultra-low-30".equals(preset);
             Os.setenv("SHIFT_ANDROID_GPU_TURBO", lowPower ? "0" : "1", true);
 
-            if ("system".equalsIgnoreCase(pref)) {
+            if ("system".equalsIgnoreCase(pref) || "mali-system".equalsIgnoreCase(pref)) {
                 Os.setenv("SHIFT_ANDROID_GPU_DRIVER", "system", true);
                 return;
             }

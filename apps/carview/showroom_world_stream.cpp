@@ -1019,13 +1019,25 @@ bool Showroom::stage_world(WorldGeometry geometry, StagedWorld& out, std::string
   out.texel_ranges.assign(out.textures.size(), {0, 0});
   out.texel_skips.assign(out.textures.size(), 0);
   for (size_t i = 0; i < out.textures.size(); ++i) {
-    const auto& t = out.textures[i];
+    auto& t = out.textures[i];
     if (!t || t->texture.levels.empty()) continue;
     VkDeviceSize bytes = 0;
-    const uint32_t levels = texture_chain(t->texture, bytes);
+    uint32_t levels = texture_chain(t->texture, bytes);
     if (!levels) continue;  // uploaded apart, which reports it
-    const uint32_t skip = modern::texture_levels_to_skip(t->texture.levels[0].width, t->texture.levels[0].height,
+    uint32_t skip = modern::texture_levels_to_skip(t->texture.levels[0].width, t->texture.levels[0].height,
                                                          levels, texture_cap());
+    bake::Texture converted;
+    if (!prepare_texture_upload(t->texture, t->srgb, levels, skip, converted, error)) return false;
+    if (!converted.levels.empty()) {
+      auto data = std::make_shared<WorldTextureData>();
+      data->record = t->record;
+      data->cutout_alpha = t->cutout_alpha;
+      data->srgb = converted.srgb;
+      data->texture = std::move(converted);
+      t = std::move(data);
+      levels = uint32_t(t->texture.levels.size());
+      skip = 0;
+    }
     VkDeviceSize kept_bytes = 0;
     for (uint32_t l = skip; l < levels; ++l) kept_bytes += t->texture.levels[l].data.size();
     out.texel_ranges[i] = {texel_bytes, levels};

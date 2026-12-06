@@ -2,6 +2,9 @@
 
 #include "cars/shader_mods.h"
 #include "cars/texture_mods.h"
+#include "fh1data/native_cache.h"
+#include "fh1data/xds.h"
+#include "mali_diagnostics.h"
 #include "contact_shadow_frag_spv.h"
 #include "contact_shadow_vert_spv.h"
 #include "mask_frag_spv.h"
@@ -17,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 
 namespace carview {
 
@@ -46,6 +50,94 @@ std::array<float, 3> studio(float x, float y, float z) {
 }
 
 }  // namespace
+
+bool Showroom::prepare_texture_upload(const bake::Texture& source, bool srgb, uint32_t levels, uint32_t skip,
+                                      bake::Texture& converted, std::string& error) const {
+  const auto& base = source.levels[skip];
+  const bool compressed = block_bytes(source.format) != 0;
+  if (sampled_texture_supported(r_.physical_, vk_format(source.format, srgb), base.width, base.height, levels - skip) &&
+      (!compressed || r_.bc_compression_supported())) {
+    return true;
+  }
+  const bool color = srgb && source.format != bake::TextureFormat::kBc4 && source.format != bake::TextureFormat::kBc5;
+  if (!compressed || !sampled_texture_supported(r_.physical_, vk_format(bake::TextureFormat::kRgba8, color),
+                                                base.width, base.height, levels - skip)) {
+    error = "texture " + source.name + ": no supported sampled image format";
+    return false;
+  }
+
+  const bool diagnostics = r_.device_info().is_mali_proprietary && mali_diagnostics_enabled();
+  const auto start = std::chrono::steady_clock::now();
+  constexpr size_t cache_budget = 256u * 1024u * 1024u;
+  constexpr size_t max_cached_texture = 16u * 1024u * 1024u;
+  size_t decoded_bytes = 0;
+  for (uint32_t i = skip; i < levels; ++i) {
+    const auto& level = source.levels[i];
+    decoded_bytes += size_t(level.width) * level.height * 4;
+  }
+
+  std::optional<fh1::NativeCache> cache;
+  std::string cache_key;
+  uint64_t fingerprint = 0;
+  std::vector<uint8_t> cached;
+  bool cache_hit = false;
+  const char* cache_dir = std::getenv("SHIFT_MALI_TEXTURE_CACHE");
+  if (r_.device_info().is_mali_proprietary && cache_dir && *cache_dir && decoded_bytes <= max_cached_texture) {
+    cache.emplace(cache_dir);
+    // Bump the version when output bytes or channel interpretation change.
+    cache_key = "bc-rgba8-v1/" + std::to_string(uint32_t(source.format)) + '/' +
+                std::to_string(base.width) + 'x' + std::to_string(base.height) + '/' +
+                std::to_string(levels - skip) + (color ? "/srgb/" : "/unorm/");
+    fingerprint = fh1::native_cache_hash64(source.swizzle, fh1::native_cache_hash64(cache_key));
+    for (uint32_t i = skip; i < levels; ++i) {
+      fingerprint = fh1::native_cache_hash64(source.levels[i].data, fingerprint);
+    }
+    cache_key += std::to_string(fingerprint);
+    cache_hit = cache->get(fh1::NativeCacheKind::kTexture2Tier, cache_key, fingerprint, cached) &&
+                cached.size() == decoded_bytes;
+  }
+  size_t cache_offset = 0;
+  bake::Texture decoded;
+  decoded.name = source.name;
+  decoded.swizzle = source.swizzle;
+  decoded.srgb = color;
+  decoded.levels.reserve(levels - skip);
+  for (uint32_t i = skip; i < levels; ++i) {
+    const auto& level = source.levels[i];
+    fh1::RgbaImage image;
+    if (cache_hit) {
+      const size_t bytes = size_t(level.width) * level.height * 4;
+      const auto rgba = std::span(cached).subspan(cache_offset, bytes);
+      image = {level.width, level.height, {rgba.begin(), rgba.end()}};
+      cache_offset += bytes;
+    } else if (!fh1::decode_linear_bc_level(fh1::XdsBlockFormat(uint32_t(source.format)), level.width, level.height,
+                                    level.data, image)) {
+      error = "texture " + source.name + ": invalid BC mip " + std::to_string(i);
+      if (r_.device_info().is_mali_proprietary) mali_log("%s", error.c_str());
+      return false;
+    }
+    decoded.levels.push_back({image.width, image.height, std::move(image.rgba)});
+  }
+  if (cache && !cache_hit) {
+    cached.clear();
+    cached.reserve(decoded_bytes);
+    for (const auto& level : decoded.levels) cached.insert(cached.end(), level.data.begin(), level.data.end());
+    // Serialize writes and trimming when the scene and deferred upload workers share this cache.
+    static std::mutex cache_write_mutex;
+    std::lock_guard lock(cache_write_mutex);
+    if (cache->put(fh1::NativeCacheKind::kTexture2Tier, cache_key, fingerprint, cached)) {
+      cache->trim_to_budget(cache_budget);
+    }
+  }
+  if (diagnostics) {
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    mali_log("%s VkFormat %d -> %d, %ux%u, %u mips, %zu bytes, %.3f ms, cache=%s", source.name.c_str(),
+             int(vk_format(source.format, srgb)), int(vk_format(decoded.format, color)), base.width, base.height,
+             levels - skip, decoded_bytes, ms, cache_hit ? "hit" : (cache ? "miss" : "off"));
+  }
+  converted = std::move(decoded);
+  return true;
+}
 
 bool Showroom::create_texture_image(const bake::Texture& texture, bool srgb, uint32_t levels, GpuTexture& out,
                                     std::string& error, uint32_t skip) {
@@ -99,13 +191,21 @@ bool Showroom::upload_texture(const bake::Texture* texture, bool srgb, GpuTextur
     else if (!why.empty()) notes_.push_back("replacement texture " + why);
   }
   VkDeviceSize total = 0;
-  const uint32_t levels = texture_chain(*texture, total);
+  uint32_t levels = texture_chain(*texture, total);
   if (!levels) {
     error = "texture " + texture->name + ": level 0 has the wrong size";
     return false;
   }
-  const uint32_t skip = modern::texture_levels_to_skip(texture->levels[0].width, texture->levels[0].height, levels,
+  uint32_t skip = modern::texture_levels_to_skip(texture->levels[0].width, texture->levels[0].height, levels,
                                                        texture_cap());
+  bake::Texture converted;
+  if (!prepare_texture_upload(*texture, srgb, levels, skip, converted, error)) return false;
+  if (!converted.levels.empty()) {
+    texture = &converted;
+    srgb = converted.srgb;
+    levels = uint32_t(converted.levels.size());
+    skip = 0;
+  }
   VkDeviceSize kept_bytes = 0;
   for (uint32_t i = skip; i < levels; ++i) kept_bytes += texture->levels[i].data.size();
   if (!create_texture_image(*texture, srgb, levels, out, error, skip)) return false;
@@ -148,6 +248,7 @@ bool Showroom::upload_textures_batch(const std::vector<TextureUploadItem>& items
 
   struct PreparedTex {
     bake::Texture owned_copy;
+    bake::Texture converted;
     const bake::Texture* tex = nullptr;
     GpuTexture* dst = nullptr;
     uint32_t levels = 0;
@@ -168,7 +269,7 @@ bool Showroom::upload_textures_batch(const std::vector<TextureUploadItem>& items
 
   for (const auto& item : items) {
     if (!item.dst) continue;
-    PreparedTex p;
+    PreparedTex& p = prepared.emplace_back();
     p.dst = item.dst;
     const bake::Texture* src = item.texture ? item.texture : &builtin_white;
     bool srgb = item.srgb;
@@ -183,6 +284,16 @@ bool Showroom::upload_textures_batch(const std::vector<TextureUploadItem>& items
                                                             texture_cap())
                            : 0;
     std::string local_err;
+    if (levels && !prepare_texture_upload(*src, srgb, levels, skip, p.converted, error)) {
+      cleanup_all();
+      return false;
+    }
+    if (!p.converted.levels.empty()) {
+      src = &p.converted;
+      srgb = src->srgb;
+      levels = uint32_t(src->levels.size());
+      skip = 0;
+    }
     if (!levels || !create_texture_image(*src, srgb, levels, *p.dst, local_err, skip)) {
       if (!item.fallback_white) {
         error = levels ? local_err : ("texture " + src->name + ": level 0 has the wrong size");
@@ -209,7 +320,6 @@ bool Showroom::upload_textures_batch(const std::vector<TextureUploadItem>& items
     p.offset = total_bytes;
     p.bytes = kept_bytes;
     total_bytes += kept_bytes;
-    prepared.push_back(std::move(p));
   }
   if (prepared.empty() || total_bytes == 0) return true;
 
@@ -382,6 +492,10 @@ bool Showroom::upload_environment(std::string& error) {
       }
     }
   const VkFormat format = VK_FORMAT_R16G16B16A16_SFLOAT;
+  if (!sampled_texture_supported(r_.physical_, format, kSize, kSize, kLevels, VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT, 6)) {
+    error = "unsupported showroom cubemap format";
+    return false;
+  }
   VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
   info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
   info.imageType = VK_IMAGE_TYPE_2D;

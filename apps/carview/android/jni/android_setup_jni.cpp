@@ -4,6 +4,8 @@
 #include <jni.h>
 
 #include <atomic>
+
+#include "../../android_system_vulkan.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -596,3 +598,22 @@ JNIEXPORT void JNICALL Java_net_shiftengine_drive_SetupBridge_nativeCancelSetup(
 }
 
 }  // extern "C"
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_net_shiftengine_drive_SetupBridge_nativeSystemVulkanInfo(JNIEnv* env, jclass) {
+  const auto info = carview::probe_android_system_vulkan();
+  if (!info.gpu.deviceName[0]) return env->NewStringUTF("System Vulkan device unavailable");
+  std::ostringstream text;
+  text << info.gpu.deviceName << " | driver ";
+  if (info.driver.driverID == VK_DRIVER_ID_ARM_PROPRIETARY) {
+    const auto version = info.gpu.driverVersion;
+    text << VK_VERSION_MAJOR(version) << '.' << VK_VERSION_MINOR(version) << '.' << VK_VERSION_PATCH(version);
+  } else {
+    text << info.gpu.driverVersion;
+  }
+  text << "\nTexture compression: BCn " << (info.features.textureCompressionBC ? "yes" : "no")
+       << " | ETC2/EAC " << (info.features.textureCompressionETC2 ? "yes" : "no")
+       << " | ASTC LDR " << (info.features.textureCompressionASTC_LDR ? "yes" : "no");
+  return env->NewStringUTF(text.str().c_str());
+}

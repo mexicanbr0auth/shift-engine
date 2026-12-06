@@ -2,6 +2,7 @@
 #pragma once
 
 #include "showroom.h"
+#include "vulkan_texture_formats.h"
 #include "cars/sources.h"
 
 #if defined(_MSC_VER)
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cctype>
 #include <cerrno>
 #include <cmath>
@@ -170,17 +172,6 @@ inline VkFormat vk_format(bake::TextureFormat f, bool srgb) {
   return VK_FORMAT_UNDEFINED;
 }
 
-inline VkComponentSwizzle vk_swizzle(uint8_t s) {
-  switch (s) {
-    case 0: return VK_COMPONENT_SWIZZLE_R;
-    case 1: return VK_COMPONENT_SWIZZLE_G;
-    case 2: return VK_COMPONENT_SWIZZLE_B;
-    case 3: return VK_COMPONENT_SWIZZLE_A;
-    case 4: return VK_COMPONENT_SWIZZLE_ZERO;
-    default: return VK_COMPONENT_SWIZZLE_ONE;
-  }
-}
-
 inline uint16_t to_half(float f) {
   uint32_t x;
   std::memcpy(&x, &f, 4);
@@ -196,8 +187,11 @@ inline uint32_t texture_chain(const bake::Texture& texture, VkDeviceSize& total)
   total = 0;
   if (texture.levels.empty()) return 0;
   const uint32_t w0 = texture.levels[0].width, h0 = texture.levels[0].height;
+  if (!w0 || !h0) return 0;
+  const uint32_t max_levels = std::bit_width(std::max(w0, h0));
   uint32_t levels = 0;
   for (const auto& level : texture.levels) {
+    if (levels == max_levels) break;
     const uint32_t w = std::max(1u, w0 >> levels), h = std::max(1u, h0 >> levels);
     if (level.width != w || level.height != h || level.data.size() != level_bytes(texture.format, w, h)) break;
     total += level.data.size();

@@ -478,6 +478,7 @@ std::vector<SettingsPage::Row> SettingsPage::build() {
         {"performance-120", {"--preset", "performance-120"}},
         {"smooth-60", {"--preset", "smooth-60"}},
         {"quality-30", {"--preset", "quality-30"}},
+        {"Mali Balanced", {"--preset", "mali-balanced"}},
         {"custom", {"--preset", "custom"}}}},
       {"window mode", {{"windowed", {}}, {"fullscreen", {"--fullscreen"}}}},
       {"resolution",
@@ -2652,6 +2653,15 @@ void SettingsPage::apply_graphics_preset(std::string_view preset_name) {
     set_row_bool("vrs shading", true, "on", "off");
     set_row_val("output scaling", "cas");
     set_row_val("anti-aliasing", "");
+    set_row_bool("motion blur", false, "on", "off");
+    set_row_bool("depth of field", false, "on", "off");
+#ifdef __ANDROID__
+    set_row_val("resolution", "");
+#endif
+  } else if (pl == "mali-balanced") {
+    set_row_val("texture size", "");
+    set_row_val("output scaling", "");
+    set_row_val("anti-aliasing", "fxaa");
     set_row_bool("motion blur", false, "on", "off");
     set_row_bool("depth of field", false, "on", "off");
 #ifdef __ANDROID__

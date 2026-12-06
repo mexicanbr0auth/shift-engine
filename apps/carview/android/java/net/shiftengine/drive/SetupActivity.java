@@ -124,6 +124,7 @@ public class SetupActivity extends Activity {
     private boolean mReadyToPlay = false;
     private boolean mHasGameDisc = false;
     private boolean mHasV4 = false;
+    private String mSystemVulkanInfo;
     private boolean mHasTurnip = false;
     private String mTurnipPath = "";
     private int mDiscCarCount = 0;
@@ -229,6 +230,8 @@ public class SetupActivity extends Activity {
     private SegmentedControl mSetTouchSeg;
     private SegmentedControl mSetSteerSeg;
     private SegmentedControl mSetDriverPrefSeg;
+    private SegmentedControl mSetMaliDiagnosticsSeg;
+    private SegmentedControl mSetMaliCacheSeg;
     private TextView mTurnipStatusText;
     private TextView mTurnipPathText;
     private Button mBtnImportTurnip;
@@ -1764,6 +1767,25 @@ public class SetupActivity extends Activity {
 
         mBtnImportTurnip = makeSecondaryButton("Import Turnip .so / .zip", v -> openTurnipPicker());
         gpuCard.addView(mBtnImportTurnip);
+        final String[] toggleLabels = {"Off", "On"};
+        final String[] toggleValues = {"0", "1"};
+        mSetMaliDiagnosticsSeg = addSegmentedSettingRow(gpuCard, "Mali detailed logs", toggleLabels, toggleValues,
+                (i, val) -> updateSetting(LauncherSettingsStore.KEY_MALI_DIAGNOSTICS, val));
+        mSetMaliCacheSeg = addSegmentedSettingRow(gpuCard, "Mali texture cache", toggleLabels, toggleValues,
+                (i, val) -> updateSetting(LauncherSettingsStore.KEY_MALI_CACHE, val));
+        gpuCard.addView(makeSecondaryButton("Apply Mali Balanced preset", v -> {
+            updateSetting(LauncherSettingsStore.KEY_PRESET, "mali-balanced");
+            appendSetupLog("Mali Balanced will apply on the next launch.");
+        }));
+        gpuCard.addView(makeSecondaryButton("Clear Mali texture cache", v -> {
+            File entries = new File(getCacheDir(), "mali-textures/textures");
+            File[] files = entries.listFiles((dir, name) -> name.endsWith(".shnc"));
+            int removed = 0;
+            if (files != null) {
+                for (File file : files) if (file.delete()) removed++;
+            }
+            appendSetupLog("Mali texture cache entries removed: " + removed);
+        }));
         col.addView(gpuCard);
 
         return col;
@@ -1791,6 +1813,10 @@ public class SetupActivity extends Activity {
         setSegmentedIndex(mSetTouchSeg, touchIdx);
         setSegmentedIndex(mSetSteerSeg, steerIdx);
         setSegmentedIndex(mSetDriverPrefSeg, drvIdx);
+        setSegmentedIndex(mSetMaliDiagnosticsSeg, "1".equals(LauncherSettingsStore.getOrDefault(
+                mSettings, LauncherSettingsStore.KEY_MALI_DIAGNOSTICS, "0")) ? 1 : 0);
+        setSegmentedIndex(mSetMaliCacheSeg, "1".equals(LauncherSettingsStore.getOrDefault(
+                mSettings, LauncherSettingsStore.KEY_MALI_CACHE, "1")) ? 1 : 0);
         syncStorageControls();
     }
 
@@ -2790,11 +2816,13 @@ public class SetupActivity extends Activity {
     private void updateDriverSummaryText() {
         String pref = LauncherSettingsStore.getOrDefault(mSettings, LauncherSettingsStore.KEY_GPU_DRIVER, "auto");
         boolean hasBundled = hasBundledAssetTurnip();
-        boolean usingCustomTurnip = mHasTurnip && !"system".equals(pref);
+        boolean maliSystem = "mali-system".equals(pref);
+        boolean system = maliSystem || "system".equals(pref);
+        boolean usingCustomTurnip = mHasTurnip && !system;
         boolean usingBundledTurnip = !mHasTurnip && hasBundled && "turnip".equals(pref);
         if (mSummaryDriverVal != null) {
-            if ("system".equals(pref)) {
-                mSummaryDriverVal.setText("System Vulkan");
+            if (system) {
+                mSummaryDriverVal.setText(maliSystem ? "System Vulkan — Mali Optimized" : "System Vulkan");
                 mSummaryDriverVal.setTextColor(COL_TEXT_SECONDARY);
             } else if (usingCustomTurnip) {
                 mSummaryDriverVal.setText("Custom Turnip");
@@ -2808,7 +2836,11 @@ public class SetupActivity extends Activity {
             }
         }
         if (mTurnipStatusText != null) {
-            if (usingCustomTurnip) {
+            if (maliSystem) {
+                if (mSystemVulkanInfo == null) mSystemVulkanInfo = SetupBridge.nativeSystemVulkanInfo();
+                mTurnipStatusText.setText(mSystemVulkanInfo);
+                mTurnipStatusText.setTextColor(COL_TEXT_SECONDARY);
+            } else if (usingCustomTurnip) {
                 mTurnipStatusText.setText("Active Vulkan driver: Custom Mesa Turnip");
                 mTurnipStatusText.setTextColor(COL_SUCCESS);
             } else if (usingBundledTurnip) {
