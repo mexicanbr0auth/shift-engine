@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <locale>
+#include <sstream>
 #include <thread>
 
 namespace cars::livery {
@@ -456,14 +458,22 @@ bool next_token(std::string_view& line, std::string_view& tok) {
   return true;
 }
 
-bool parse_float_tok(std::string_view& line, float& out) {
+template <typename Float>
+bool parse_float_tok(std::string_view& line, Float& out) {
   std::string_view tok;
   if (!next_token(line, tok)) return false;
-  float val = 0.0f;
-  const auto res = std::from_chars(tok.data(), tok.data() + tok.size(), val);
-  if (res.ec != std::errc{} || res.ptr != tok.data() + tok.size() || !std::isfinite(val)) {
-    return false;
+  Float val = 0;
+  if constexpr (requires { std::from_chars(tok.data(), tok.data() + tok.size(), val); }) {
+    const auto res = std::from_chars(tok.data(), tok.data() + tok.size(), val);
+    if (res.ec != std::errc{} || res.ptr != tok.data() + tok.size()) return false;
+  } else {
+    // Android NDK r27's libc++ omits floating-point from_chars.
+    if (tok.front() == '+') return false;
+    std::istringstream input{std::string(tok)};
+    input.imbue(std::locale::classic());
+    if (!(input >> std::noskipws >> val) || !input.eof()) return false;
   }
+  if (!std::isfinite(val)) return false;
   out = val;
   return true;
 }
