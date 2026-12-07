@@ -42,7 +42,8 @@ int main() {
   {
     carview::SettingsPage perf;
     perf.load({"--preset", "mali-performance"});
-    perf.apply_graphics_preset("mali-performance");
+    CHECK(perf.select_id("preset"));
+    perf.step(0);
     CHECK(perf.value("preset") == "Mali Performance");
     CHECK(perf.value("texture size") == "1024");
     CHECK(perf.value("ambient occlusion") == "off");
@@ -50,7 +51,8 @@ int main() {
     CHECK(perf.value("volumetric fog & beams") == "off");
     carview::SettingsPage quality;
     quality.load({"--preset", "mali-quality"});
-    quality.apply_graphics_preset("mali-quality");
+    CHECK(quality.select_id("preset"));
+    quality.step(0);
     CHECK(quality.value("preset") == "Mali Quality");
     CHECK(quality.value("texture size") == "full");
     CHECK(quality.value("ambient occlusion") == "low");
