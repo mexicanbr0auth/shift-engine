@@ -61,9 +61,9 @@ jobs:
             -DSHIFT_ENABLE_RAY_TRACING=OFF -DSHIFT_EMBED_XMA2=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             2>&1 | tee ci-reports/test-configure.log
-          cmake --build build-tests --target fh1data_tests world_gpu_tests world_texture_lru_tests render_modern_tests \
+          cmake --build build-tests --target fh1data_tests world_gpu_tests world_texture_lru_tests render_modern_tests settings_tests \
             2>&1 | tee ci-reports/test-build.log
-          ctest --test-dir build-tests -R '^(fh1data|world_gpu|world_texture_lru|render_modern)_tests$' \
+          ctest --test-dir build-tests -R '^(fh1data|world_gpu|world_texture_lru|render_modern|settings)_tests$' \
             --no-tests=error --output-on-failure --output-junit "$PWD/ci-reports/unit-tests.xml" \
             2>&1 | tee ci-reports/ctest.log
       - uses: actions/upload-artifact@v7

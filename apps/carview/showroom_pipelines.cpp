@@ -55,8 +55,9 @@ bool Showroom::prepare_texture_upload(const bake::Texture& source, bool srgb, ui
                                       bake::Texture& converted, std::string& error) const {
   const auto& base = source.levels[skip];
   const bool compressed = block_bytes(source.format) != 0;
+  const bool force_software = compressed && force_software_bcn_decode();
   if (sampled_texture_supported(r_.physical_, vk_format(source.format, srgb), base.width, base.height, levels - skip) &&
-      (!compressed || r_.bc_compression_supported())) {
+      (!compressed || (r_.bc_compression_supported() && !force_software))) {
     return true;
   }
   const bool color = srgb && source.format != bake::TextureFormat::kBc4 && source.format != bake::TextureFormat::kBc5;

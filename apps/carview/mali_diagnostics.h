@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -12,6 +13,11 @@ namespace carview {
 inline bool mali_diagnostics_enabled() {
   const char* value = std::getenv("SHIFT_MALI_DIAGNOSTICS");
   return value && *value == '1';
+}
+
+inline bool force_software_bcn_decode() {
+  const char* value = std::getenv("SHIFT_MALI_BCN_MODE");
+  return value && std::strcmp(value, "software") == 0;
 }
 
 template <typename... Args>

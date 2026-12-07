@@ -39,12 +39,21 @@ public final class LauncherSettingsStore {
     public static final String KEY_MALI_DIAGNOSTICS = "android-mali-diagnostics";
     public static final String KEY_MALI_CACHE = "android-mali-cache";
     public static final String KEY_GPU_DRIVER = "android-gpu-driver";
+    public static final String KEY_BCN_MODE = "android-bcn-mode";
+    public static final String KEY_GPU_WORLD = "android-gpu-world";
+    public static final String KEY_VK_QUEUE = "android-vk-queue";
+    public static final String KEY_COMPACT_HDR = "android-compact-hdr";
+    public static final String KEY_VK_VALIDATION = "android-vk-validation";
+    public static final String KEY_TEXTURE_CAP = "texture-cap";
+    public static final String KEY_ANISOTROPY = "anisotropy";
+    public static final String KEY_DRS_ON = "drs";
+    public static final String KEY_DRS_OFF = "no-drs";
 
     public static final String[] PRESET_LABELS = {
-            "Low Power", "Performance 120", "Smooth 60", "Quality 30", "Best Graphics", "Mali Balanced"
+            "Low Power", "Perf 120", "Smooth 60", "Quality 30", "Best", "Mali Balanced", "Mali Perf", "Mali Quality"
     };
     public static final String[] PRESET_VALUES = {
-            "low-power", "performance-120", "smooth-60", "quality-30", "ultra", "mali-balanced"
+            "low-power", "performance-120", "smooth-60", "quality-30", "ultra", "mali-balanced", "mali-performance", "mali-quality"
     };
 
     public static final String[] TOUCH_LABELS = { "Auto", "On", "Off" };
@@ -74,6 +83,23 @@ public final class LauncherSettingsStore {
 
     public static final String[] DRIVER_LABELS = { "Auto", "Turnip", "System", "System Vulkan — Mali Optimized" };
     public static final String[] DRIVER_VALUES = { "auto", "turnip", "system", "mali-system" };
+
+    public static final String[] TEXTURE_CAP_LABELS = {"Full", "1024", "512", "256"};
+    public static final String[] TEXTURE_CAP_VALUES = {"0", "1024", "512", "256"};
+    public static final String[] ANISOTROPY_LABELS = {"1x", "2x", "4x", "8x", "16x"};
+    public static final String[] ANISOTROPY_VALUES = {"1", "2", "4", "8", "16"};
+    public static final String[] BCN_MODE_LABELS = {"Auto", "Force software"};
+    public static final String[] BCN_MODE_VALUES = {"auto", "software"};
+    public static final String[] GPU_WORLD_LABELS = {"Auto", "Direct", "GPU-driven"};
+    public static final String[] GPU_WORLD_VALUES = {"auto", "direct", "gpu"};
+    public static final String[] VK_QUEUE_LABELS = {"Default", "Single queue"};
+    public static final String[] VK_QUEUE_VALUES = {"default", "single"};
+    public static final String[] COMPACT_HDR_LABELS = {"Auto", "Legacy HDR"};
+    public static final String[] COMPACT_HDR_VALUES = {"auto", "legacy"};
+    public static final String[] VALIDATION_LABELS = {"Off", "On"};
+    public static final String[] VALIDATION_VALUES = {"0", "1"};
+    public static final String[] DRS_LABELS = {"Auto", "On", "Off"};
+    public static final String[] DRS_VALUES = {"auto", "on", "off"};
 
     public static final String[] GAME_IDS = { "fh1", "fh2", "fm3", "fm4" };
     public static final String[] GAME_BADGES = { "FH1", "FH2", "FM3", "FM4" };

@@ -384,6 +384,9 @@ std::vector<std::string> read_settings(const std::filesystem::path& file, std::v
       const size_t vs = line.find_first_not_of(" \t", sp);
       if (vs != std::string::npos) value = line.substr(vs);
     }
+    // Android launcher-only preferences are consumed by DriveActivity through environment
+    // variables; keep them out of the carview command-line token list and diagnostics.
+    if (key.rfind("android-", 0) == 0) continue;
     const Kept* k = kept(key);
     if (!k) {
       if (notes) notes->push_back(file.string() + ":" + std::to_string(n) + ": not a setting (" + key + ")");
@@ -423,6 +426,7 @@ bool write_settings(const std::filesystem::path& file, const std::vector<std::st
   }
   // Preserve launcher directive comments (e.g. `# launcher-sounds 0`, `# state-root ...`) written by shift-launcher.
   std::vector<std::string> preserved_comments;
+  std::vector<std::string> preserved_android_settings;
   if (std::ifstream existing(file); existing) {
     for (std::string ln; std::getline(existing, ln);) {
       while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ' || ln.back() == '\t')) ln.pop_back();
@@ -431,6 +435,8 @@ bool write_settings(const std::filesystem::path& file, const std::vector<std::st
       const std::string_view sv(ln.data() + s, ln.size() - s);
       if (sv.rfind("# launcher-sounds", 0) == 0 || sv.rfind("# state-root", 0) == 0) {
         preserved_comments.push_back(std::string(sv));
+      } else if (sv.rfind("android-", 0) == 0) {
+        preserved_android_settings.push_back(std::string(sv));
       }
     }
   }
@@ -438,6 +444,10 @@ bool write_settings(const std::filesystem::path& file, const std::vector<std::st
       "# shift-engine settings: one option per line, the command line wins (carview --help)\n";
   for (const auto& c : preserved_comments) {
     content += c;
+    content += "\n";
+  }
+  for (const auto& setting : preserved_android_settings) {
+    content += setting;
     content += "\n";
   }
   // Emit preset first so individual graphics overrides always apply after preset expansion.

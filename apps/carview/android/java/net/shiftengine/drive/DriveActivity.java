@@ -111,6 +111,13 @@ public class DriveActivity extends SDLActivity {
                     args.add(saveFile.getAbsolutePath());
                 }
             }
+            Os.setenv("SHIFT_MALI_BCN_MODE", "software".equals(bcnMode) ? "software" : "auto", true);
+            if ("gpu".equals(gpuWorld)) Os.setenv("SHIFT_GPU_WORLD", "1", true);
+            else if ("direct".equals(gpuWorld)) Os.setenv("SHIFT_GPU_WORLD", "0", true);
+            if ("single".equals(vkQueue)) Os.setenv("SHIFT_NO_TRANSFER_QUEUE", "1", true);
+            if ("legacy".equals(compactHdr)) Os.setenv("SHIFT_NO_COMPACT_HDR", "1", true);
+            if ("1".equals(vkValidation)) Os.setenv("SHIFT_VALIDATION", "1", true);
+
             Intent launch = getIntent();
             if (launch != null) {
                 String benchArgs = launch.getStringExtra(EXTRA_BENCH_ARGS);
@@ -303,6 +310,11 @@ public class DriveActivity extends SDLActivity {
                 Os.unsetenv("TU_DEBUG");
                 Os.unsetenv("SHIFT_ANDROID_GPU_DRIVER");
                 Os.unsetenv("SHIFT_MALI_DIAGNOSTICS");
+                Os.unsetenv("SHIFT_MALI_BCN_MODE");
+                Os.unsetenv("SHIFT_GPU_WORLD");
+                Os.unsetenv("SHIFT_NO_TRANSFER_QUEUE");
+                Os.unsetenv("SHIFT_NO_COMPACT_HDR");
+                Os.unsetenv("SHIFT_VALIDATION");
                 Os.setenv("SHIFT_MALI_TEXTURE_CACHE", new File(getCacheDir(), "mali-textures").getPath(), true);
             } catch (Throwable ignored) {
             }
@@ -317,6 +329,11 @@ public class DriveActivity extends SDLActivity {
 
             String pref = "auto";
             String preset = "smooth-60";
+            String bcnMode = "auto";
+            String gpuWorld = "auto";
+            String vkQueue = "default";
+            String compactHdr = "auto";
+            String vkValidation = "0";
             File root = getFilesRoot();
             if (root != null) {
                 Map<String, String> settings = LauncherSettingsStore.readAll(
@@ -325,6 +342,11 @@ public class DriveActivity extends SDLActivity {
                         settings, LauncherSettingsStore.KEY_GPU_DRIVER, "auto");
                 preset = LauncherSettingsStore.getOrDefault(
                         settings, LauncherSettingsStore.KEY_PRESET, "smooth-60");
+                bcnMode = LauncherSettingsStore.getOrDefault(settings, LauncherSettingsStore.KEY_BCN_MODE, "auto");
+                gpuWorld = LauncherSettingsStore.getOrDefault(settings, LauncherSettingsStore.KEY_GPU_WORLD, "auto");
+                vkQueue = LauncherSettingsStore.getOrDefault(settings, LauncherSettingsStore.KEY_VK_QUEUE, "default");
+                compactHdr = LauncherSettingsStore.getOrDefault(settings, LauncherSettingsStore.KEY_COMPACT_HDR, "auto");
+                vkValidation = LauncherSettingsStore.getOrDefault(settings, LauncherSettingsStore.KEY_VK_VALIDATION, "0");
                 Os.setenv("SHIFT_MALI_DIAGNOSTICS", LauncherSettingsStore.getOrDefault(
                         settings, LauncherSettingsStore.KEY_MALI_DIAGNOSTICS, "0"), true);
                 if ("0".equals(LauncherSettingsStore.getOrDefault(settings, LauncherSettingsStore.KEY_MALI_CACHE, "1"))) {

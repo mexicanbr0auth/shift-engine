@@ -40,7 +40,7 @@ void drive_usage() {
                "           user folder's settings.txt; the window reads it first) --no-settings\n"
                "  mods:    --mods <dir> (default: the user folder's mods/, the window only) --no-mods\n"
                "  look:    --size WxH|auto|native --fullscreen | --no-fullscreen --msaa 1|2|4\n"
-               "           --preset retail|low|medium|high|ultra|low-power|performance-120|smooth-60|quality-30\n"
+               "           --preset retail|low|medium|high|ultra|low-power|performance-120|smooth-60|quality-30|mali-balanced|mali-performance|mali-quality\n"
                "           --no-post --bloom | --no-bloom --exposure x --shadows off|low|high\n"
                "           --shadow-distance near|default|far|very-far|ultra --vsync on|off|adaptive\n"
                "           --fps-cap N --view chase|front --hud --no-reverse-z --language code\n"
@@ -882,14 +882,41 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
         }
         if (motion_blur_flag < 0) motion_blur_flag = 0;
         if (dof_flag < 0) dof_flag = 0;
+      } else if (pl == "mali-performance") {
+        // Entry-level Mali profile: preserve full-resolution UI, render the 3D scene at
+        // the 540p base and upscale with CAS. Shared quality settings come from the
+        // preset spec above; explicit user overrides always win.
+        if (!cli_aa_explicit) cli_graphics.aa = carview::modern::AaMode::kFxaaWorld;
+        if (!cli_vrs_explicit) cli_graphics.vrs = true;
+        if (!cli_texcap_explicit) cli_graphics.texture_cap = carview::modern::TextureCap::k1024;
+        if (!cli_scale_explicit) {
+          cli_graphics.scale = 1;
+          cli_graphics.base_540p = true;
+        }
+        if (!cli_output_explicit) {
+          cli_graphics.upscaler = carview::modern::Upscaler::kCas;
+          cli_graphics.sharpening = 55.0f;
+        }
+        if (motion_blur_flag < 0) motion_blur_flag = 0;
+        if (dof_flag < 0) dof_flag = 0;
       } else if (pl == "mali-balanced") {
         if (!cli_aa_explicit) cli_graphics.aa = carview::modern::AaMode::kFxaaWorld;
+        if (!cli_vrs_explicit) cli_graphics.vrs = true;
         if (!cli_texcap_explicit) cli_graphics.texture_cap = carview::modern::TextureCap::kFull;
         if (!cli_scale_explicit) {
           cli_graphics.scale = 0;
           cli_graphics.base_540p = false;
         }
         if (motion_blur_flag < 0) motion_blur_flag = 0;
+        if (dof_flag < 0) dof_flag = 0;
+      } else if (pl == "mali-quality") {
+        if (!cli_aa_explicit) cli_graphics.aa = carview::modern::AaMode::kFxaaWorld;
+        if (!cli_vrs_explicit) cli_graphics.vrs = true;
+        if (!cli_scale_explicit) {
+          cli_graphics.scale = 0;
+          cli_graphics.base_540p = false;
+        }
+        if (!cli_texcap_explicit) cli_graphics.texture_cap = carview::modern::TextureCap::kFull;
         if (dof_flag < 0) dof_flag = 0;
       } else if (pl == "quality-30" || pl == "quality_30") {
         if (!cli_aa_explicit) cli_graphics.aa = carview::modern::AaMode::kFxaaWorld;

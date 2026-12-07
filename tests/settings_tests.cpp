@@ -39,6 +39,22 @@ int main() {
              "--assist-tcs", "0", "--assist-stm", "1", "--assist-shifting", "2", "--assist-line", "1",
              "--assist-rewind", "0", "--keys", "throttle=I,camera=F1"});
   CHECK(page.value("preset") == "low");
+  {
+    carview::SettingsPage perf;
+    perf.load({"--preset", "mali-performance"});
+    perf.apply_graphics_preset("mali-performance");
+    CHECK(perf.value("preset") == "Mali Performance");
+    CHECK(perf.value("texture size") == "1024");
+    CHECK(perf.value("ambient occlusion") == "off");
+    CHECK(perf.value("screen-space reflections") == "off");
+    CHECK(perf.value("volumetric fog & beams") == "off");
+    carview::SettingsPage quality;
+    quality.load({"--preset", "mali-quality"});
+    quality.apply_graphics_preset("mali-quality");
+    CHECK(quality.value("preset") == "Mali Quality");
+    CHECK(quality.value("texture size") == "full");
+    CHECK(quality.value("ambient occlusion") == "low");
+  }
   CHECK(page.value("traffic") == "off");
   CHECK(page.value("difficulty") == "hard");
   CHECK(page.value("radio") == "on");
@@ -1132,6 +1148,27 @@ int main() {
       CHECK(rb_sync.value("rubberband catch-up") == "150%");
       CHECK(rb_sync.value("rubberband slow-down") == "25%");
     }
+    // Android launcher Vulkan/BCn preferences are owned by SetupActivity, not runtime args.
+    // They must survive in-game settings writes without becoming unknown CLI arguments.
+    {
+      {
+        std::ofstream seed(tmp_file, std::ios::binary | std::ios::trunc);
+        seed << "android-bcn-mode software\nandroid-gpu-world gpu\ntexture-cap 512\n";
+      }
+      std::vector<std::string> notes;
+      const auto toks = carview::read_settings(tmp_file, &notes);
+      CHECK(notes.empty());
+      CHECK(!has(toks, {"--android-bcn-mode"}));
+      CHECK(has(toks, {"--texture-cap", "512"}));
+      std::string err;
+      CHECK(carview::write_settings(tmp_file, toks, &err));
+      std::ifstream in(tmp_file, std::ios::binary);
+      const std::string saved((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      CHECK(saved.find("android-bcn-mode software") != std::string::npos);
+      CHECK(saved.find("android-gpu-world gpu") != std::string::npos);
+      CHECK(has(carview::read_settings(tmp_file, nullptr), {"--texture-cap", "512"}));
+    }
+
     // Launcher directive comments (# launcher-sounds, # state-root) must be ignored cleanly
     // by read_settings and preserved across write_settings.
     {

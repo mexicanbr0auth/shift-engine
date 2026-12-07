@@ -1,4 +1,5 @@
 #include "multi_game_gpu.h"
+#include "mali_diagnostics.h"
 #include "contact_shadow_frag_spv.h"
 #include "contact_shadow_vert_spv.h"
 #include "glow_frag_spv.h"
@@ -5292,7 +5293,7 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
   const VkFormat fmt = vk_format_for_world_tex(format, srgb);
   const uint32_t mip_count = uint32_t(blevels.size());
   const auto& base = blevels[0];
-  if (is_bc && (!r_.bc_compression_supported() ||
+  if (is_bc && (force_software_bcn_decode() || !r_.bc_compression_supported() ||
                 !sampled_texture_supported(r_.physical_, fmt, base.width, base.height, mip_count))) {
     const bool color = srgb && format != fh1::XdsBlockFormat::kBc4 && format != fh1::XdsBlockFormat::kBc5;
     const auto dst_format = vk_format_for_world_tex(fh1::XdsBlockFormat::kRgba8, color);

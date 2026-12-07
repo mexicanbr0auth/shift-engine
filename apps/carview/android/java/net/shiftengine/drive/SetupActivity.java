@@ -239,6 +239,15 @@ public class SetupActivity extends Activity {
     private SegmentedControl mSetDriverPrefSeg;
     private SegmentedControl mSetMaliDiagnosticsSeg;
     private SegmentedControl mSetMaliCacheSeg;
+    private SegmentedControl mSetGraphicsPresetSeg;
+    private SegmentedControl mSetTextureCapSeg;
+    private SegmentedControl mSetAnisotropySeg;
+    private SegmentedControl mSetBcnModeSeg;
+    private SegmentedControl mSetGpuWorldSeg;
+    private SegmentedControl mSetVkQueueSeg;
+    private SegmentedControl mSetCompactHdrSeg;
+    private SegmentedControl mSetVkValidationSeg;
+    private SegmentedControl mSetDrsSeg;
     private TextView mTurnipStatusText;
     private TextView mTurnipPathText;
     private Button mBtnImportTurnip;
@@ -559,6 +568,15 @@ public class SetupActivity extends Activity {
         mSettings.remove(enabledKey);
         mSettings.remove(disabledKey);
         mSettings.put(enabled ? enabledKey : disabledKey, "");
+        LauncherSettingsStore.writeAll(getSettingsFile(), mSettings);
+        syncSettingsControls();
+    }
+
+    private void updateFlagChoice(String enabledKey, String disabledKey, String value) {
+        mSettings.remove(enabledKey);
+        mSettings.remove(disabledKey);
+        if ("on".equals(value)) mSettings.put(enabledKey, "");
+        else if ("off".equals(value)) mSettings.put(disabledKey, "");
         LauncherSettingsStore.writeAll(getSettingsFile(), mSettings);
         syncSettingsControls();
     }
@@ -1723,7 +1741,11 @@ public class SetupActivity extends Activity {
 
         LinearLayout gfxCard = makeCard(
                 "Display & Controls Settings",
-                "Synced directly with settings.txt (configure graphics preset live inside Options -> Video).");
+                "Performance options are saved to settings.txt and applied on the next launch.");
+        mSetGraphicsPresetSeg = addSegmentedSettingRow(
+                gfxCard, "Graphics preset",
+                LauncherSettingsStore.PRESET_LABELS, LauncherSettingsStore.PRESET_VALUES,
+                (i, val) -> updateSetting(LauncherSettingsStore.KEY_PRESET, val));
 
         mSetVsyncSeg = addSegmentedSettingRow(
                 gfxCard, "VSync Present Mode",
@@ -1746,6 +1768,40 @@ public class SetupActivity extends Activity {
                 LauncherSettingsStore.DRIVER_LABELS, LauncherSettingsStore.DRIVER_VALUES,
                 (i, val) -> updateSetting(LauncherSettingsStore.KEY_GPU_DRIVER, val));
         col.addView(gfxCard);
+
+        LinearLayout textureCard = makeCard(
+                "Texture & BCn Compatibility",
+                "Auto uses native BCn only when supported. Force software decodes to RGBA for diagnosis and uses more memory.");
+        mSetTextureCapSeg = addSegmentedSettingRow(textureCard, "Maximum texture dimension",
+                LauncherSettingsStore.TEXTURE_CAP_LABELS, LauncherSettingsStore.TEXTURE_CAP_VALUES,
+                (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_TEXTURE_CAP, "0".equals(val) ? "default" : val));
+        mSetAnisotropySeg = addSegmentedSettingRow(textureCard, "Anisotropic filtering",
+                LauncherSettingsStore.ANISOTROPY_LABELS, LauncherSettingsStore.ANISOTROPY_VALUES,
+                (i, val) -> updateSetting(LauncherSettingsStore.KEY_ANISOTROPY, val));
+        mSetBcnModeSeg = addSegmentedSettingRow(textureCard, "BCn decode policy",
+                LauncherSettingsStore.BCN_MODE_LABELS, LauncherSettingsStore.BCN_MODE_VALUES,
+                (i, val) -> updateSetting(LauncherSettingsStore.KEY_BCN_MODE, val));
+        col.addView(textureCard);
+
+        LinearLayout vkCard = makeCard(
+                "Vulkan Runtime",
+                "These switches control existing Vulkan paths; optional features remain gated by driver capabilities.");
+        mSetGpuWorldSeg = addSegmentedSettingRow(vkCard, "World renderer",
+                LauncherSettingsStore.GPU_WORLD_LABELS, LauncherSettingsStore.GPU_WORLD_VALUES,
+                (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_GPU_WORLD, "auto".equals(val) ? "default" : val));
+        mSetVkQueueSeg = addSegmentedSettingRow(vkCard, "Transfer queue strategy",
+                LauncherSettingsStore.VK_QUEUE_LABELS, LauncherSettingsStore.VK_QUEUE_VALUES,
+                (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_VK_QUEUE, "default".equals(val) ? "default" : val));
+        mSetCompactHdrSeg = addSegmentedSettingRow(vkCard, "HDR target format",
+                LauncherSettingsStore.COMPACT_HDR_LABELS, LauncherSettingsStore.COMPACT_HDR_VALUES,
+                (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_COMPACT_HDR, "auto".equals(val) ? "default" : val));
+        mSetVkValidationSeg = addSegmentedSettingRow(vkCard, "Vulkan validation layers",
+                LauncherSettingsStore.VALIDATION_LABELS, LauncherSettingsStore.VALIDATION_VALUES,
+                (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_VK_VALIDATION, "0".equals(val) ? "default" : val));
+        mSetDrsSeg = addSegmentedSettingRow(vkCard, "Dynamic resolution scaling",
+                LauncherSettingsStore.DRS_LABELS, LauncherSettingsStore.DRS_VALUES,
+                (i, val) -> updateFlagChoice(LauncherSettingsStore.KEY_DRS_ON, LauncherSettingsStore.KEY_DRS_OFF, val));
+        col.addView(vkCard);
 
         LinearLayout touchHudCard = makeCard(
                 "Touch HUD",
@@ -1841,10 +1897,6 @@ public class SetupActivity extends Activity {
                 (i, val) -> updateSetting(LauncherSettingsStore.KEY_MALI_DIAGNOSTICS, val));
         mSetMaliCacheSeg = addSegmentedSettingRow(gpuCard, "Mali texture cache", toggleLabels, toggleValues,
                 (i, val) -> updateSetting(LauncherSettingsStore.KEY_MALI_CACHE, val));
-        gpuCard.addView(makeSecondaryButton("Apply Mali Balanced preset", v -> {
-            updateSetting(LauncherSettingsStore.KEY_PRESET, "mali-balanced");
-            appendSetupLog("Mali Balanced will apply on the next launch.");
-        }));
         gpuCard.addView(makeSecondaryButton("Clear Mali texture cache", v -> {
             File entries = new File(getCacheDir(), "mali-textures/textures");
             File[] files = entries.listFiles((dir, name) -> name.endsWith(".shnc"));
@@ -1907,6 +1959,32 @@ public class SetupActivity extends Activity {
                 mSettings, LauncherSettingsStore.KEY_MALI_DIAGNOSTICS, "0")) ? 1 : 0);
         setSegmentedIndex(mSetMaliCacheSeg, "1".equals(LauncherSettingsStore.getOrDefault(
                 mSettings, LauncherSettingsStore.KEY_MALI_CACHE, "1")) ? 1 : 0);
+        setSegmentedIndex(mSetGraphicsPresetSeg, LauncherSettingsStore.indexOfValue(
+                LauncherSettingsStore.PRESET_VALUES, LauncherSettingsStore.getOrDefault(
+                        mSettings, LauncherSettingsStore.KEY_PRESET, "smooth-60"), 2));
+        setSegmentedIndex(mSetTextureCapSeg, LauncherSettingsStore.indexOfValue(
+                LauncherSettingsStore.TEXTURE_CAP_VALUES, LauncherSettingsStore.getOrDefault(
+                        mSettings, LauncherSettingsStore.KEY_TEXTURE_CAP, "0"), 0));
+        setSegmentedIndex(mSetAnisotropySeg, LauncherSettingsStore.indexOfValue(
+                LauncherSettingsStore.ANISOTROPY_VALUES, LauncherSettingsStore.getOrDefault(
+                        mSettings, LauncherSettingsStore.KEY_ANISOTROPY, "4"), 2));
+        setSegmentedIndex(mSetBcnModeSeg, LauncherSettingsStore.indexOfValue(
+                LauncherSettingsStore.BCN_MODE_VALUES, LauncherSettingsStore.getOrDefault(
+                        mSettings, LauncherSettingsStore.KEY_BCN_MODE, "auto"), 0));
+        setSegmentedIndex(mSetGpuWorldSeg, LauncherSettingsStore.indexOfValue(
+                LauncherSettingsStore.GPU_WORLD_VALUES, LauncherSettingsStore.getOrDefault(
+                        mSettings, LauncherSettingsStore.KEY_GPU_WORLD, "auto"), 0));
+        setSegmentedIndex(mSetVkQueueSeg, LauncherSettingsStore.indexOfValue(
+                LauncherSettingsStore.VK_QUEUE_VALUES, LauncherSettingsStore.getOrDefault(
+                        mSettings, LauncherSettingsStore.KEY_VK_QUEUE, "default"), 0));
+        setSegmentedIndex(mSetCompactHdrSeg, LauncherSettingsStore.indexOfValue(
+                LauncherSettingsStore.COMPACT_HDR_VALUES, LauncherSettingsStore.getOrDefault(
+                        mSettings, LauncherSettingsStore.KEY_COMPACT_HDR, "auto"), 0));
+        setSegmentedIndex(mSetVkValidationSeg, LauncherSettingsStore.indexOfValue(
+                LauncherSettingsStore.VALIDATION_VALUES, LauncherSettingsStore.getOrDefault(
+                        mSettings, LauncherSettingsStore.KEY_VK_VALIDATION, "0"), 0));
+        setSegmentedIndex(mSetDrsSeg, mSettings.containsKey(LauncherSettingsStore.KEY_DRS_ON) ? 1 :
+                (mSettings.containsKey(LauncherSettingsStore.KEY_DRS_OFF) ? 2 : 0));
         syncStorageControls();
     }
 
