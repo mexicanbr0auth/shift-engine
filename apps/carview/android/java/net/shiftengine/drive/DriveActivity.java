@@ -111,13 +111,6 @@ public class DriveActivity extends SDLActivity {
                     args.add(saveFile.getAbsolutePath());
                 }
             }
-            Os.setenv("SHIFT_MALI_BCN_MODE", "software".equals(bcnMode) ? "software" : "auto", true);
-            if ("gpu".equals(gpuWorld)) Os.setenv("SHIFT_GPU_WORLD", "1", true);
-            else if ("direct".equals(gpuWorld)) Os.setenv("SHIFT_GPU_WORLD", "0", true);
-            if ("single".equals(vkQueue)) Os.setenv("SHIFT_NO_TRANSFER_QUEUE", "1", true);
-            if ("legacy".equals(compactHdr)) Os.setenv("SHIFT_NO_COMPACT_HDR", "1", true);
-            if ("1".equals(vkValidation)) Os.setenv("SHIFT_VALIDATION", "1", true);
-
             Intent launch = getIntent();
             if (launch != null) {
                 String benchArgs = launch.getStringExtra(EXTRA_BENCH_ARGS);
@@ -353,6 +346,13 @@ public class DriveActivity extends SDLActivity {
                     Os.unsetenv("SHIFT_MALI_TEXTURE_CACHE");
                 }
             }
+            Os.setenv("SHIFT_MALI_BCN_MODE", "software".equals(bcnMode) ? "software" : "auto", true);
+            if ("gpu".equals(gpuWorld)) Os.setenv("SHIFT_GPU_WORLD", "1", true);
+            else if ("direct".equals(gpuWorld)) Os.setenv("SHIFT_GPU_WORLD", "0", true);
+            if ("single".equals(vkQueue)) Os.setenv("SHIFT_NO_TRANSFER_QUEUE", "1", true);
+            if ("legacy".equals(compactHdr)) Os.setenv("SHIFT_NO_COMPACT_HDR", "1", true);
+            if ("1".equals(vkValidation)) Os.setenv("SHIFT_VALIDATION", "1", true);
+
             Intent launch = getIntent();
             boolean explicitTuDebug = false;
             if (launch != null) {
