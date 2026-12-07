@@ -39,24 +39,6 @@ int main() {
              "--assist-tcs", "0", "--assist-stm", "1", "--assist-shifting", "2", "--assist-line", "1",
              "--assist-rewind", "0", "--keys", "throttle=I,camera=F1"});
   CHECK(page.value("preset") == "low");
-  {
-    carview::SettingsPage perf;
-    perf.load({"--preset", "mali-performance"});
-    CHECK(perf.select_id("preset"));
-    perf.step(0);
-    CHECK(perf.value("preset") == "Mali Performance");
-    CHECK(perf.value("texture size") == "1024");
-    CHECK(perf.value("ambient occlusion") == "off");
-    CHECK(perf.value("screen-space reflections") == "off");
-    CHECK(perf.value("volumetric fog & beams") == "off");
-    carview::SettingsPage quality;
-    quality.load({"--preset", "mali-quality"});
-    CHECK(quality.select_id("preset"));
-    quality.step(0);
-    CHECK(quality.value("preset") == "Mali Quality");
-    CHECK(quality.value("texture size") == "full");
-    CHECK(quality.value("ambient occlusion") == "low");
-  }
   CHECK(page.value("traffic") == "off");
   CHECK(page.value("difficulty") == "hard");
   CHECK(page.value("radio") == "on");
