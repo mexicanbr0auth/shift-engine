@@ -22,7 +22,7 @@ Referências [Khronos — formatos Vulkan](https://docs.vulkan.org/spec/latest/c
 
 ## CI, distribuição e upstream
 
-O workflow **Android ARM64 APK** compila a branch em Ubuntu 24.04, roda testes sintéticos, usa o empacotador oficial e entrega APKs arm64-v8a, SHA-256 e relatórios. As chaves de cache incluem a versão do toolchain ou sistema e a configuração das dependências. CCache valida os próprios objetos. O workflow oficial de Release chama esse mesmo workflow quando um tag estável `v*` é enviado. Crie a tag após revisar os testes e validar a renderização em hardware. Os secrets `SHIFT_ANDROID_KEYSTORE_B64` e `SHIFT_ANDROID_KEYSTORE_PASSWORD` mantêm a assinatura entre builds.
+O workflow **Android ARM64 APK** compila a branch em Ubuntu 24.04, roda testes sintéticos, usa o empacotador oficial e entrega APKs arm64-v8a, SHA-256 e relatórios. As chaves de cache incluem a versão do toolchain ou sistema e a configuração das dependências. CCache valida os próprios objetos. O workflow oficial de Release chama esse mesmo workflow quando um tag estável `v*` é enviado. Crie a tag após revisar os testes e validar a renderização em hardware. Os secrets `SHIFT_ANDROID_KEYSTORE_B64` e `SHIFT_ANDROID_KEYSTORE_PASSWORD` mantêm a assinatura entre builds. Uma execução manual do workflow **Release** com `android-only=true` e `release-tag=vX.Y.Z` publica só o pacote Android quando runners desktop não estão disponíveis.
 
 O APK `shift-drive-arm64.apk` usa o ID oficial. O APK `shift-drive-mali-side-by-side.apk` usa `net.shiftengine.drive.mali` para instalação paralela e seu próprio armazenamento. Use a variante paralela se o certificado da instalação atual for diferente. Configure nela a sua cópia local do jogo via fluxo oficial de setup.
 
