@@ -37,11 +37,11 @@ PLATFORMS = {"windows": ".exe", "linux": "", "macos": "", "android": ""}
 
 def version() -> str:
     r = subprocess.run(["git", "describe", "--tags", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True)
-    return r.stdout.strip() or "0.3.4"
+    return r.stdout.strip() or "0.3.5"
 
 
 def macos_info_plist(ver: str) -> str:
-    bundle_ver = ver.lstrip("v") or "0.3.4"
+    bundle_ver = ver.lstrip("v") or "0.3.5"
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">

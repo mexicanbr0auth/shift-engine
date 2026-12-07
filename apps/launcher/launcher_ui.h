@@ -112,7 +112,7 @@ struct LauncherUiState {
 #ifdef SHIFT_ENGINE_VERSION
   std::string current_version = SHIFT_ENGINE_VERSION;
 #else
-  std::string current_version = "0.3.4";
+  std::string current_version = "0.3.5";
 #endif
   std::string update_channel = "stable";
   std::optional<AvailableUpdate> available_update;
