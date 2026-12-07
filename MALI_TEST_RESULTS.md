@@ -1,5 +1,11 @@
 # Resultados e roteiro de testes Mali
 
+## Auditoria adicional de compatibilidade
+
+- O renderer carview rejeita dispositivos abaixo de Vulkan 1.3 e exige `dynamicRendering` e `synchronization2`. Portanto, a compatibilidade de Mali-G52/G57 depende do driver/vendor Android instalado, não somente do nome da GPU.
+- Corrigida a habilitação incondicional da feature opcional `shaderDemoteToHelperInvocation`. Os SPIR-V atuais não contêm `DemoteToHelperInvocation`; o caminho de alpha test permanece com `OpKill`.
+- Ainda não recebemos logcat dos relatos de crash em G52/G57, então não é possível atribuir esses relatos a essa falha específica.
+
 ## Executados no SM-A075M
 
 - Android API 37, Mali-G57 MC2, `vendorID=0x13b5`, `deviceID=0x90930010`, `ARM_PROPRIETARY`, driver 54.1.0/r54p1. O probe usa diretamente `/system/lib64/libvulkan.so`.

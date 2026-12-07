@@ -581,12 +581,25 @@ bool Renderer::pick_device(std::string& error) {
   for (VkPhysicalDevice candidate : devices) {
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(candidate, &props);
-    if (props.apiVersion < VK_API_VERSION_1_3) continue;
+    if (props.apiVersion < VK_API_VERSION_1_3) {
+      if (props.vendorID == 0x13b5 && mali_diagnostics_enabled())
+        mali_log("reject Mali candidate %s vendor=%#x device=%#x Vulkan=%u.%u.%u: renderer requires Vulkan 1.3",
+                 props.deviceName, props.vendorID, props.deviceID, VK_API_VERSION_MAJOR(props.apiVersion),
+                 VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion));
+      continue;
+    }
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     f2.pNext = &f13;
     vkGetPhysicalDeviceFeatures2(candidate, &f2);
-    if (!f13.dynamicRendering || !f13.synchronization2) continue;
+    if (!f13.dynamicRendering || !f13.synchronization2) {
+      if (props.vendorID == 0x13b5 && mali_diagnostics_enabled())
+        mali_log("reject Mali candidate %s vendor=%#x device=%#x Vulkan=%u.%u.%u dynamicRendering=%u synchronization2=%u",
+                 props.deviceName, props.vendorID, props.deviceID, VK_API_VERSION_MAJOR(props.apiVersion),
+                 VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion),
+                 f13.dynamicRendering, f13.synchronization2);
+      continue;
+    }
     uint32_t families = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(candidate, &families, nullptr);
     std::vector<VkQueueFamilyProperties> family_props(families);
@@ -724,9 +737,9 @@ bool Renderer::create_device(std::string& error) {
   VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
   f13.dynamicRendering = VK_TRUE;
   f13.synchronization2 = VK_TRUE;
-  // The car shaders' alpha-tested discards compile to demote (a Vulkan 1.3
-  // required feature, but it must still be enabled).
-  f13.shaderDemoteToHelperInvocation = VK_TRUE;
+  // Keep optional shaderDemoteToHelperInvocation disabled. It is not required
+  // by the shipped SPIR-V (alpha tests use OpKill), and enabling an unsupported
+  // optional feature makes vkCreateDevice fail on otherwise compatible drivers.
   // Compute shaders compiled with --target-env=vulkan1.3 may emit LocalSizeId.
   f13.maintenance4 = VK_TRUE;
   VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};

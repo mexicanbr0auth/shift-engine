@@ -2,6 +2,12 @@
 
 Base upstream `8f71c68dae925f8816ffc3bda17745c6673e2d34`, mantida com o histórico e a licença GPL-3.0-or-later. O fork usa `origin = mexicanbr0auth/shift-engine` e `upstream = arcanite24/shift-engine`.
 
+## Requisito mínimo Vulkan
+
+O renderer Vulkan atual exige que o driver exponha **Vulkan 1.3**, `dynamicRendering` e `synchronization2`. O número da versão de Android e o modelo Mali não garantem esses recursos: a decisão é feita pelas propriedades/features reportadas pelo driver do aparelho. Vulkan 1.2 ou inferior ainda não é suportado por este renderer.
+
+Uma auditoria de inicialização encontrou `shaderDemoteToHelperInvocation` sendo habilitada sem consultar suporte. Essa feature é opcional; os shaders prebuilt atuais não a requerem (alpha test usa `OpKill`). Ela agora permanece desabilitada. Isso evita rejeição de `vkCreateDevice` por drivers que não oferecem demote, sem alterar o comportamento visual dos shaders.
+
 ## Caminho gráfico
 
 - O Android carrega o Vulkan do sistema. A preferência **System Vulkan — Mali Optimized** seleciona esse loader e exibe as propriedades da GPU e do driver no launcher. A verificação prévia impede que uma configuração Turnip antiga seja aplicada à GPU ARM. O renderer identifica o driver proprietário com `vendorID=0x13b5` e `VK_DRIVER_ID_ARM_PROPRIETARY`, registra `deviceID` e `driverVersion`, e consulta as capacidades selecionadas.

@@ -10,6 +10,7 @@
 | `SHIFT_NO_TRANSFER_QUEUE=1` | Usa uma única fila para diagnóstico. |
 | `SHIFT_NO_COMPACT_HDR=1` | Compara o formato HDR de cena original com o formato compacto existente. |
 | `SHIFT_VALIDATION=1` | Solicita validation layers quando estão disponíveis para o processo. |
+| Vulkan device feature gating | `shaderDemoteToHelperInvocation` fica desabilitada porque os shaders atuais não a usam; features opcionais só podem ser habilitadas após consulta ao driver. |
 
 O fallback de formato é necessário quando o hardware rejeita o formato de origem. O reparo de sincronização se aplica a qualquer driver. Nenhum preset é selecionado automaticamente. ASTC/ETC2, BC6H/BC7, compactação de BC4/5 em R8/RG8 e NEON ficam pendentes de corpus ou medição. O hardware aceita R8/RG8 e ASTC/ETC2 no probe. Essa capacidade, sozinha, não estabelece ganho nem fidelidade.
 
