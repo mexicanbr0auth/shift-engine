@@ -486,6 +486,8 @@ std::vector<SettingsPage::Row> SettingsPage::build() {
         {"smooth-60", {"--preset", "smooth-60"}},
         {"quality-30", {"--preset", "quality-30"}},
         {"Mali Balanced", {"--preset", "mali-balanced"}},
+        {"Mali Performance", {"--preset", "mali-performance"}},
+        {"Mali Quality", {"--preset", "mali-quality"}},
         {"custom", {"--preset", "custom"}}}},
       {"window mode", {{"windowed", {}}, {"fullscreen", {"--fullscreen"}}}},
       {"resolution",
@@ -2695,6 +2697,40 @@ void SettingsPage::apply_graphics_preset(std::string_view preset_name) {
 #endif
   } else if (pl == "mali-balanced") {
     set_row_val("texture size", "");
+    set_row_val("output scaling", "");
+    set_row_val("anti-aliasing", "fxaa");
+    set_row_bool("motion blur", false, "on", "off");
+    set_row_bool("depth of field", false, "on", "off");
+#ifdef __ANDROID__
+    set_row_val("resolution", "");
+#endif
+  } else if (pl == "mali-performance") {
+    set_row_val("texture size", "1024");
+    set_row_val("ambient occlusion", "off");
+    set_row_val("contact shadows", "off");
+    set_row_val("shadow softness (pcss)", "off");
+    set_row_val("shadow distance", "near (0.75x)");
+    set_row_val("screen-space reflections", "off");
+    set_row_val("volumetric fog & beams", "off");
+    set_row_val("model lod", "medium");
+    set_row_val("draw distance", "medium");
+    set_row_val("output scaling", "cas");
+    set_row_val("anti-aliasing", "fxaa");
+    set_row_bool("motion blur", false, "on", "off");
+    set_row_bool("depth of field", false, "on", "off");
+#ifdef __ANDROID__
+    set_row_val("resolution", "960x540");
+#endif
+  } else if (pl == "mali-quality") {
+    set_row_val("texture size", "");
+    set_row_val("ambient occlusion", "low");
+    set_row_val("contact shadows", "low");
+    set_row_val("shadow softness (pcss)", "low");
+    set_row_val("shadow distance", "default (1x)");
+    set_row_val("screen-space reflections", "off");
+    set_row_val("volumetric fog & beams", "quarter-res");
+    set_row_val("model lod", "high");
+    set_row_val("draw distance", "high");
     set_row_val("output scaling", "");
     set_row_val("anti-aliasing", "fxaa");
     set_row_bool("motion blur", false, "on", "off");
