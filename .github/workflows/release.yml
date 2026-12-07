@@ -4,6 +4,16 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      android-only:
+        description: "Publish an Android-only release (skip desktop runners)"
+        required: false
+        default: false
+        type: boolean
+      release-tag:
+        description: "Existing stable tag to publish, e.g. v0.3.5"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -25,6 +35,7 @@ jobs:
         run: python3 tools/android-apk.py --validate-only
 
   windows:
+    if: ${{ !inputs.android-only }}
     name: Package Windows (x64)
     needs: [hygiene]
     runs-on: windows-latest
@@ -57,6 +68,7 @@ jobs:
           path: out/release/*.zip
 
   linux:
+    if: ${{ !inputs.android-only }}
     name: Package Linux (x86-64)
     needs: [hygiene]
     runs-on: ubuntu-latest
@@ -88,6 +100,7 @@ jobs:
           path: out/release/*.zip
 
   macos:
+    if: ${{ !inputs.android-only }}
     name: Package macOS (Apple Silicon)
     needs: [hygiene]
     runs-on: macos-15
@@ -123,7 +136,8 @@ jobs:
 
   publish:
     name: Checksums & publish release
-    needs: [windows, linux, macos, android]
+    needs: [hygiene, windows, linux, macos, android]
+    if: ${{ always() && needs.hygiene.result == 'success' && needs.android.result == 'success' && (inputs.android-only || (needs.windows.result == 'success' && needs.linux.result == 'success' && needs.macos.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -142,10 +156,10 @@ jobs:
           name: release-checksums
           path: release-assets/SHA256SUMS.txt
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release-tag != '') }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release-tag }}
         run: |
           gh release create "$RELEASE_TAG" \
             release-assets/*.zip \
