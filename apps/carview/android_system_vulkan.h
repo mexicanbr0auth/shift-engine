@@ -12,6 +12,9 @@ struct AndroidSystemVulkan {
   VkPhysicalDeviceProperties gpu{};
   VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
   VkPhysicalDeviceFeatures features{};
+  bool driver_properties_queried = false;
+  bool descriptor_indexing_queried = false;
+  bool renderer_vulkan13_compatible = false;
   bool descriptor_indexing = false;
   bool runtime_descriptor_array = false;
   bool sampled_image_array_non_uniform_indexing = false;
@@ -66,25 +69,6 @@ inline AndroidSystemVulkan probe_android_system_vulkan() {
     const VkResult result = enumerate ? enumerate(instance, &count, &gpu) : VK_ERROR_INITIALIZATION_FAILED;
     if ((result == VK_SUCCESS || result == VK_INCOMPLETE) && count && gpu && properties) {
       properties(gpu, &info.gpu);
-      if (properties2 && info.gpu.apiVersion >= VK_API_VERSION_1_2) {
-        VkPhysicalDeviceProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
-        props.pNext = &info.driver;
-        properties2(gpu, &props);
-      }
-      if (features2 && info.gpu.apiVersion >= VK_API_VERSION_1_2) {
-        VkPhysicalDeviceVulkan12Features v12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
-        VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-        f2.pNext = &v12;
-        features2(gpu, &f2);
-        info.features = f2.features;
-        info.descriptor_indexing = v12.descriptorIndexing == VK_TRUE;
-        info.runtime_descriptor_array = v12.runtimeDescriptorArray == VK_TRUE;
-        info.sampled_image_array_non_uniform_indexing =
-            v12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
-      } else if (features) {
-        features(gpu, &info.features);
-      }
-
       const auto enumerate_extensions = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(
           gipa(instance, "vkEnumerateDeviceExtensionProperties"));
       if (enumerate_extensions) {
@@ -97,6 +81,54 @@ inline AndroidSystemVulkan probe_android_system_vulkan() {
           }
         }
       }
+
+
+      const auto has_extension = [&](const char* name) {
+        for (const auto& extension : info.extensions) {
+          if (extension == name) return true;
+        }
+        return false;
+      };
+      const bool driver_properties_available = info.gpu.apiVersion >= VK_API_VERSION_1_2 ||
+                                              has_extension(VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME);
+      if (properties2 && driver_properties_available) {
+        VkPhysicalDeviceProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        props.pNext = &info.driver;
+        properties2(gpu, &props);
+        info.driver_properties_queried = true;
+      }
+      if (features2 && info.gpu.apiVersion >= VK_API_VERSION_1_2) {
+        VkPhysicalDeviceVulkan12Features v12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        f2.pNext = &v12;
+        features2(gpu, &f2);
+        info.features = f2.features;
+        info.descriptor_indexing = v12.descriptorIndexing == VK_TRUE;
+        info.runtime_descriptor_array = v12.runtimeDescriptorArray == VK_TRUE;
+        info.sampled_image_array_non_uniform_indexing = v12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
+        info.descriptor_indexing_queried = true;
+      } else if (features2 && has_extension(VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME)) {
+        VkPhysicalDeviceDescriptorIndexingFeatures indexing{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES};
+        VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        f2.pNext = &indexing;
+        features2(gpu, &f2);
+        info.features = f2.features;
+        info.descriptor_indexing = indexing.descriptorIndexing == VK_TRUE;
+        info.runtime_descriptor_array = indexing.runtimeDescriptorArray == VK_TRUE;
+        info.sampled_image_array_non_uniform_indexing =
+            indexing.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
+        info.descriptor_indexing_queried = true;
+      } else if (features) {
+        features(gpu, &info.features);
+      }
+      if (features2 && info.gpu.apiVersion >= VK_API_VERSION_1_3) {
+        VkPhysicalDeviceVulkan13Features v13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+        VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        f2.pNext = &v13;
+        features2(gpu, &f2);
+        info.renderer_vulkan13_compatible = v13.dynamicRendering == VK_TRUE && v13.synchronization2 == VK_TRUE;
+      }
+
 
       const auto get_format = reinterpret_cast<PFN_vkGetPhysicalDeviceFormatProperties>(
           gipa(instance, "vkGetPhysicalDeviceFormatProperties"));

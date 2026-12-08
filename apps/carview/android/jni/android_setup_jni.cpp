@@ -610,22 +610,30 @@ Java_net_shiftengine_drive_SetupBridge_nativeSystemVulkanInfo(JNIEnv* env, jclas
        << "API: " << VK_VERSION_MAJOR(info.gpu.apiVersion) << '.' << VK_VERSION_MINOR(info.gpu.apiVersion) << '.'
        << VK_VERSION_PATCH(info.gpu.apiVersion) << " | vendor/device: 0x" << std::hex << info.gpu.vendorID << "/0x"
        << info.gpu.deviceID << std::dec << "\n"
-       << "Driver: " << (info.driver.driverName[0] ? info.driver.driverName : "system Vulkan driver") << "\n"
-       << "Driver version: ";
-  if (info.driver.driverID == VK_DRIVER_ID_ARM_PROPRIETARY) {
+       << "Driver: " << (info.driver_properties_queried && info.driver.driverName[0]
+                                  ? info.driver.driverName
+                                  : (info.driver_properties_queried ? "system Vulkan driver" : "not queried"))
+       << "\nDriver version: ";
+  if (!info.driver_properties_queried) {
+    text << "not queried";
+  } else if (info.driver.driverID == VK_DRIVER_ID_ARM_PROPRIETARY) {
     text << VK_VERSION_MAJOR(info.gpu.driverVersion) << '.' << VK_VERSION_MINOR(info.gpu.driverVersion) << '.'
          << VK_VERSION_PATCH(info.gpu.driverVersion);
   } else {
     text << info.gpu.driverVersion;
   }
-  text << " | driverID: " << int(info.driver.driverID);
-  if (info.driver.driverInfo[0]) text << "\nDriver info: " << info.driver.driverInfo;
-  text << "\nFeatures: BC " << yes_no(info.features.textureCompressionBC == VK_TRUE)
+  if (info.driver_properties_queried) text << " | driverID: " << int(info.driver.driverID);
+  else text << " | driverID: not queried";
+  if (info.driver_properties_queried && info.driver.driverInfo[0]) text << "\nDriver info: " << info.driver.driverInfo;
+  text << "\nRenderer Vulkan 1.3 requirements: " << yes_no(info.renderer_vulkan13_compatible)
+       << " (Vulkan 1.3 + dynamicRendering + synchronization2)"
+       << "\nFeatures: BC " << yes_no(info.features.textureCompressionBC == VK_TRUE)
        << ", ETC2/EAC " << yes_no(info.features.textureCompressionETC2 == VK_TRUE)
        << ", ASTC LDR " << yes_no(info.features.textureCompressionASTC_LDR == VK_TRUE)
-       << ", descriptor indexing " << yes_no(info.descriptor_indexing)
-       << ", runtime descriptor array " << yes_no(info.runtime_descriptor_array)
-       << ", sampled-image non-uniform indexing " << yes_no(info.sampled_image_array_non_uniform_indexing)
+       << ", descriptor indexing " << (info.descriptor_indexing_queried ? yes_no(info.descriptor_indexing) : "not queried")
+       << ", runtime descriptor array " << (info.descriptor_indexing_queried ? yes_no(info.runtime_descriptor_array) : "not queried")
+       << ", sampled-image non-uniform indexing "
+       << (info.descriptor_indexing_queried ? yes_no(info.sampled_image_array_non_uniform_indexing) : "not queried")
        << "\nSampled + transfer-destination formats: BC1 " << yes_no(info.bc1_sampled_upload)
        << "/sRGB " << yes_no(info.bc1_srgb_sampled_upload) << ", BC2 " << yes_no(info.bc2_sampled_upload)
        << "/sRGB " << yes_no(info.bc2_srgb_sampled_upload) << ", BC3 " << yes_no(info.bc3_sampled_upload)

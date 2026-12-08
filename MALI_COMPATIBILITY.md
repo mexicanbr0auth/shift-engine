@@ -8,6 +8,10 @@ O renderer Vulkan atual exige que o driver exponha **Vulkan 1.3**, `dynamicRende
 
 Uma auditoria de inicialização encontrou `shaderDemoteToHelperInvocation` sendo habilitada sem consultar suporte. Essa feature é opcional; os shaders prebuilt atuais não a requerem (alpha test usa `OpKill`). Ela agora permanece desabilitada. Isso evita rejeição de `vkCreateDevice` por drivers que não oferecem demote, sem alterar o comportamento visual dos shaders.
 
+## Diagnóstico do primeiro relato externo
+
+O primeiro relatório recebido, de um Infinix X6853 com Mali-G57 MC2, mostra Vulkan `1.1.177`. O renderer atual rejeita GPUs abaixo de Vulkan 1.3 antes de criar o device e exige `dynamicRendering` e `synchronization2`; essas extensões não aparecem na lista enviada. Portanto, a causa imediata mais provável de não abrir é incompatibilidade com o requisito mínimo do renderer, e não a ausência de BCn: o relatório mostra BC ausente, mas ETC2/ASTC/RGBA8 disponíveis e já existe fallback de BCn. Para suportar esse driver será necessário um backend legado que substitua dynamic rendering e synchronization2 pelo caminho Vulkan 1.1, cobrindo renderer e RHI; não é seguro falsificar a versão nem habilitar features inexistentes. O painel de diagnóstico agora informa esse requisito. Em Vulkan 1.1 também consulta descriptor indexing e driver properties por suas extensões, e marca valores como `not queried` quando a consulta não foi possível em vez de declarar suporte ausente. Ainda falta o log do erro de inicialização para confirmar se houve uma segunda falha além do filtro da API.
+
 ## Caminho gráfico
 
 - O Android carrega o Vulkan do sistema. A preferência **System Vulkan — Mali Optimized** seleciona esse loader e exibe as propriedades da GPU e do driver no launcher. A verificação prévia impede que uma configuração Turnip antiga seja aplicada à GPU ARM. O renderer identifica o driver proprietário com `vendorID=0x13b5` e `VK_DRIVER_ID_ARM_PROPRIETARY`, registra `deviceID` e `driverVersion`, e consulta as capacidades selecionadas.
