@@ -630,7 +630,7 @@ Java_net_shiftengine_drive_SetupBridge_nativeSystemVulkanInfo(JNIEnv* env, jclas
        << "\nFeatures: BC " << yes_no(info.features.textureCompressionBC == VK_TRUE)
        << ", ETC2/EAC " << yes_no(info.features.textureCompressionETC2 == VK_TRUE)
        << ", ASTC LDR " << yes_no(info.features.textureCompressionASTC_LDR == VK_TRUE)
-       << ", descriptor indexing " << (info.descriptor_indexing_queried ? yes_no(info.descriptor_indexing) : "not queried")
+       << ", descriptor indexing API " << (info.descriptor_indexing_queried ? yes_no(info.descriptor_indexing) : "not queried")
        << ", runtime descriptor array " << (info.descriptor_indexing_queried ? yes_no(info.runtime_descriptor_array) : "not queried")
        << ", sampled-image non-uniform indexing "
        << (info.descriptor_indexing_queried ? yes_no(info.sampled_image_array_non_uniform_indexing) : "not queried")

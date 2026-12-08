@@ -113,7 +113,8 @@ inline AndroidSystemVulkan probe_android_system_vulkan() {
         f2.pNext = &indexing;
         features2(gpu, &f2);
         info.features = f2.features;
-        info.descriptor_indexing = indexing.descriptorIndexing == VK_TRUE;
+        // VK_EXT_descriptor_indexing exposes the individual capabilities but no aggregate bit.
+        info.descriptor_indexing = true;
         info.runtime_descriptor_array = indexing.runtimeDescriptorArray == VK_TRUE;
         info.sampled_image_array_non_uniform_indexing =
             indexing.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
