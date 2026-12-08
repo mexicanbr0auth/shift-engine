@@ -603,17 +603,42 @@ JNIEXPORT void JNICALL Java_net_shiftengine_drive_SetupBridge_nativeCancelSetup(
 extern "C" JNIEXPORT jstring JNICALL
 Java_net_shiftengine_drive_SetupBridge_nativeSystemVulkanInfo(JNIEnv* env, jclass) {
   const auto info = carview::probe_android_system_vulkan();
-  if (!info.gpu.deviceName[0]) return env->NewStringUTF("System Vulkan device unavailable");
+  if (!info.gpu.deviceName[0]) return env->NewStringUTF("Android system Vulkan probe unavailable");
+  const auto yes_no = [](bool supported) { return supported ? "yes" : "no"; };
   std::ostringstream text;
-  text << info.gpu.deviceName << " | driver ";
+  text << "GPU: " << info.gpu.deviceName << "\n"
+       << "API: " << VK_VERSION_MAJOR(info.gpu.apiVersion) << '.' << VK_VERSION_MINOR(info.gpu.apiVersion) << '.'
+       << VK_VERSION_PATCH(info.gpu.apiVersion) << " | vendor/device: 0x" << std::hex << info.gpu.vendorID << "/0x"
+       << info.gpu.deviceID << std::dec << "\n"
+       << "Driver: " << (info.driver.driverName[0] ? info.driver.driverName : "system Vulkan driver") << "\n"
+       << "Driver version: ";
   if (info.driver.driverID == VK_DRIVER_ID_ARM_PROPRIETARY) {
-    const auto version = info.gpu.driverVersion;
-    text << VK_VERSION_MAJOR(version) << '.' << VK_VERSION_MINOR(version) << '.' << VK_VERSION_PATCH(version);
+    text << VK_VERSION_MAJOR(info.gpu.driverVersion) << '.' << VK_VERSION_MINOR(info.gpu.driverVersion) << '.'
+         << VK_VERSION_PATCH(info.gpu.driverVersion);
   } else {
     text << info.gpu.driverVersion;
   }
-  text << "\nTexture compression: BCn " << (info.features.textureCompressionBC ? "yes" : "no")
-       << " | ETC2/EAC " << (info.features.textureCompressionETC2 ? "yes" : "no")
-       << " | ASTC LDR " << (info.features.textureCompressionASTC_LDR ? "yes" : "no");
+  text << " | driverID: " << int(info.driver.driverID);
+  if (info.driver.driverInfo[0]) text << "\nDriver info: " << info.driver.driverInfo;
+  text << "\nFeatures: BC " << yes_no(info.features.textureCompressionBC == VK_TRUE)
+       << ", ETC2/EAC " << yes_no(info.features.textureCompressionETC2 == VK_TRUE)
+       << ", ASTC LDR " << yes_no(info.features.textureCompressionASTC_LDR == VK_TRUE)
+       << ", descriptor indexing " << yes_no(info.descriptor_indexing)
+       << ", runtime descriptor array " << yes_no(info.runtime_descriptor_array)
+       << ", sampled-image non-uniform indexing " << yes_no(info.sampled_image_array_non_uniform_indexing)
+       << "\nSampled + transfer-destination formats: BC1 " << yes_no(info.bc1_sampled_upload)
+       << "/sRGB " << yes_no(info.bc1_srgb_sampled_upload) << ", BC2 " << yes_no(info.bc2_sampled_upload)
+       << "/sRGB " << yes_no(info.bc2_srgb_sampled_upload) << ", BC3 " << yes_no(info.bc3_sampled_upload)
+       << "/sRGB " << yes_no(info.bc3_srgb_sampled_upload) << ", BC4 " << yes_no(info.bc4_sampled_upload)
+       << ", BC5 " << yes_no(info.bc5_sampled_upload) << ", BC6H " << yes_no(info.bc6h_sampled_upload)
+       << ", BC7 " << yes_no(info.bc7_sampled_upload) << "/sRGB " << yes_no(info.bc7_srgb_sampled_upload)
+       << ", ETC2 RGBA " << yes_no(info.etc2_rgba_sampled_upload)
+       << "/sRGB " << yes_no(info.etc2_rgba_srgb_sampled_upload)
+       << ", ASTC 4x4 " << yes_no(info.astc_4x4_sampled_upload)
+       << "/sRGB " << yes_no(info.astc_4x4_srgb_sampled_upload)
+       << ", RGBA8 " << yes_no(info.rgba8_sampled_upload)
+       << ", RGBA8 sRGB " << yes_no(info.rgba8_srgb_sampled_upload)
+       << "\nDevice extensions (" << info.extensions.size() << "):";
+  for (const auto& extension : info.extensions) text << "\n  " << extension;
   return env->NewStringUTF(text.str().c_str());
 }

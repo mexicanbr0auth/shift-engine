@@ -253,6 +253,8 @@ public class SetupActivity extends Activity {
     private SegmentedControl mSetDrsSeg;
     private TextView mTurnipStatusText;
     private TextView mTurnipPathText;
+    private TextView mVulkanCompatibilityText;
+    private boolean mVulkanProbeInFlight = false;
     private Button mBtnImportTurnip;
 
     private final SetupBridge.ProgressListener mBridgeListener = new SetupBridge.ProgressListener() {
@@ -802,6 +804,21 @@ public class SetupActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(rightDp);
         v.setLayoutParams(lp);
+    }
+
+    private TextView addInlineNote(LinearLayout parent, String note) {
+        TextView text = new TextView(this);
+        text.setText(note);
+        text.setTextColor(COL_TEXT_MUTED);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        text.setLineSpacing(dp(1), 1.0f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(-2);
+        lp.bottomMargin = dp(7);
+        text.setLayoutParams(lp);
+        parent.addView(text);
+        return text;
     }
 
     private interface OnSegmentSelected {
@@ -1814,6 +1831,30 @@ public class SetupActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
 
+        LinearLayout compatibilityCard = makeCard(
+                "Device & Vulkan Compatibility",
+                "Live capability probe of Android's system Vulkan driver. Reported formats require sampled-image and transfer-destination support.");
+        mVulkanCompatibilityText = new TextView(this);
+        mVulkanCompatibilityText.setText("Checking Android system Vulkan capabilities…");
+        mVulkanCompatibilityText.setTextColor(COL_TEXT_SECONDARY);
+        mVulkanCompatibilityText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        mVulkanCompatibilityText.setTypeface(Typeface.MONOSPACE);
+        mVulkanCompatibilityText.setLineSpacing(dp(2), 1.0f);
+        mVulkanCompatibilityText.setTextIsSelectable(true);
+        compatibilityCard.addView(mVulkanCompatibilityText);
+        LinearLayout probeActions = makeHRow();
+        Button refreshProbe = makeSecondaryButton("Refresh probe", v -> refreshSystemVulkanProbe());
+        LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        refreshLp.rightMargin = dp(8);
+        refreshProbe.setLayoutParams(refreshLp);
+        probeActions.addView(refreshProbe);
+        Button shareReport = makeSecondaryButton("Share report", v -> shareCompatibilityReport());
+        shareReport.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        probeActions.addView(shareReport);
+        compatibilityCard.addView(probeActions);
+        compatibilityCard.addView(makeSecondaryButton("Reset compatibility overrides to Auto", v -> resetCompatibilityOverrides()));
+        col.addView(compatibilityCard);
+
         LinearLayout gfxCard = makeCard(
                 "Display & Controls Settings",
                 "Performance options are saved to settings.txt and applied on the next launch.");
@@ -1864,18 +1905,23 @@ public class SetupActivity extends Activity {
         mSetGpuWorldSeg = addSegmentedSettingRow(vkCard, "World renderer",
                 LauncherSettingsStore.GPU_WORLD_LABELS, LauncherSettingsStore.GPU_WORLD_VALUES,
                 (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_GPU_WORLD, "auto".equals(val) ? "default" : val));
+        addInlineNote(vkCard, "Auto is recommended. Direct favors compatibility; GPU-driven is an explicit diagnostic override and may expose driver bugs.");
         mSetVkQueueSeg = addSegmentedSettingRow(vkCard, "Transfer queue strategy",
                 LauncherSettingsStore.VK_QUEUE_LABELS, LauncherSettingsStore.VK_QUEUE_VALUES,
                 (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_VK_QUEUE, "default".equals(val) ? "default" : val));
+        addInlineNote(vkCard, "Single queue can work around transfer-queue synchronization problems; it may reduce throughput.");
         mSetCompactHdrSeg = addSegmentedSettingRow(vkCard, "HDR target format",
                 LauncherSettingsStore.COMPACT_HDR_LABELS, LauncherSettingsStore.COMPACT_HDR_VALUES,
                 (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_COMPACT_HDR, "auto".equals(val) ? "default" : val));
+        addInlineNote(vkCard, "Legacy HDR avoids the compact target format on drivers with image-format compatibility issues.");
         mSetVkValidationSeg = addSegmentedSettingRow(vkCard, "Vulkan validation layers",
                 LauncherSettingsStore.VALIDATION_LABELS, LauncherSettingsStore.VALIDATION_VALUES,
                 (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_VK_VALIDATION, "0".equals(val) ? "default" : val));
+        addInlineNote(vkCard, "Only activates if the Android Vulkan loader exposes validation layers; expect extra CPU/GPU overhead.");
         mSetDrsSeg = addSegmentedSettingRow(vkCard, "Dynamic resolution scaling",
                 LauncherSettingsStore.DRS_LABELS, LauncherSettingsStore.DRS_VALUES,
                 (i, val) -> updateFlagChoice(LauncherSettingsStore.KEY_DRS_ON, LauncherSettingsStore.KEY_DRS_OFF, val));
+        addInlineNote(vkCard, "Adjusts internal render resolution to help hold the frame target; texture and material detail are preserved.");
         col.addView(vkCard);
 
         LinearLayout touchHudCard = makeCard(
@@ -1982,6 +2028,7 @@ public class SetupActivity extends Activity {
             appendSetupLog("Mali texture cache entries removed: " + removed);
         }));
         col.addView(gpuCard);
+        refreshSystemVulkanProbe();
 
         return col;
     }
@@ -3048,6 +3095,91 @@ public class SetupActivity extends Activity {
         refreshButtonsEnabledState();
     }
 
+    private void refreshSystemVulkanProbe() {
+        if (mVulkanCompatibilityText == null || mVulkanProbeInFlight) return;
+        mVulkanProbeInFlight = true;
+        mVulkanCompatibilityText.setText("Querying the Android system Vulkan driver…");
+        mExecutor.execute(() -> {
+            String result;
+            try {
+                result = SetupBridge.nativeSystemVulkanInfo();
+                if (result == null || result.trim().isEmpty()) result = "System Vulkan probe returned no information.";
+            } catch (Throwable t) {
+                result = "System Vulkan probe failed: " + t.getClass().getSimpleName();
+            }
+            final String probe = result;
+            runOnUiThread(() -> {
+                mVulkanProbeInFlight = false;
+                mSystemVulkanInfo = probe;
+                renderVulkanCompatibilitySummary();
+                updateDriverSummaryText();
+            });
+        });
+    }
+
+    private void renderVulkanCompatibilitySummary() {
+        if (mVulkanCompatibilityText == null) return;
+        String driverPreference = LauncherSettingsStore.getOrDefault(
+                mSettings, LauncherSettingsStore.KEY_GPU_DRIVER, "auto");
+        int driverIndex = LauncherSettingsStore.indexOfValue(
+                LauncherSettingsStore.DRIVER_VALUES, driverPreference, 0);
+        StringBuilder summary = new StringBuilder();
+        summary.append("Launcher driver preference: ").append(LauncherSettingsStore.DRIVER_LABELS[driverIndex]);
+        summary.append("\nProbe source: Android system Vulkan loader\n\n");
+        summary.append(mSystemVulkanInfo == null ? "Probe not run yet." : mSystemVulkanInfo);
+        mVulkanCompatibilityText.setText(summary.toString());
+    }
+
+    private void resetCompatibilityOverrides() {
+        mSettings.put(LauncherSettingsStore.KEY_BCN_MODE, "auto");
+        mSettings.remove(LauncherSettingsStore.KEY_GPU_WORLD);
+        mSettings.remove(LauncherSettingsStore.KEY_VK_QUEUE);
+        mSettings.remove(LauncherSettingsStore.KEY_COMPACT_HDR);
+        mSettings.remove(LauncherSettingsStore.KEY_VK_VALIDATION);
+        mSettings.remove(LauncherSettingsStore.KEY_DRS_ON);
+        mSettings.remove(LauncherSettingsStore.KEY_DRS_OFF);
+        LauncherSettingsStore.writeAll(getSettingsFile(), mSettings);
+        syncSettingsControls();
+        renderVulkanCompatibilitySummary();
+        updateDriverSummaryText();
+        appendSetupLog("Vulkan/texture compatibility overrides reset to automatic.");
+    }
+
+    private void shareCompatibilityReport() {
+        String systemInfo = mSystemVulkanInfo;
+        if (systemInfo == null) systemInfo = "System Vulkan probe not available.";
+        StringBuilder report = new StringBuilder(1024);
+        report.append("Shift Engine Android compatibility report\n");
+        report.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
+        report.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        report.append("ABI: ").append(Build.SUPPORTED_ABIS.length == 0 ? "unknown" : Build.SUPPORTED_ABIS[0]).append('\n');
+        report.append("Graphics preset: ").append(settingValue(LauncherSettingsStore.KEY_PRESET, "smooth-60")).append('\n');
+        report.append("Launcher driver preference: ").append(settingValue(LauncherSettingsStore.KEY_GPU_DRIVER, "auto")).append('\n');
+        report.append("BCn policy: ").append(settingValue(LauncherSettingsStore.KEY_BCN_MODE, "auto")).append('\n');
+        report.append("World renderer: ").append(settingValue(LauncherSettingsStore.KEY_GPU_WORLD, "auto")).append('\n');
+        report.append("Transfer queue: ").append(settingValue(LauncherSettingsStore.KEY_VK_QUEUE, "default")).append('\n');
+        report.append("HDR target: ").append(settingValue(LauncherSettingsStore.KEY_COMPACT_HDR, "auto")).append('\n');
+        report.append("Vulkan validation: ").append(settingValue(LauncherSettingsStore.KEY_VK_VALIDATION, "off")).append('\n');
+        report.append("Dynamic resolution: ").append(mSettings.containsKey(LauncherSettingsStore.KEY_DRS_ON) ? "on"
+                : (mSettings.containsKey(LauncherSettingsStore.KEY_DRS_OFF) ? "off" : "auto")).append("\n\n");
+        report.append(systemInfo);
+
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Shift Engine compatibility report");
+        send.putExtra(Intent.EXTRA_TEXT, report.toString());
+        try {
+            startActivity(Intent.createChooser(send, "Share compatibility report"));
+        } catch (Throwable t) {
+            appendSetupLog("Unable to open share sheet: " + t.getClass().getSimpleName());
+        }
+    }
+
+    private String settingValue(String key, String fallback) {
+        String value = mSettings.get(key);
+        return value == null || value.trim().isEmpty() ? fallback : value.trim();
+    }
+
     private boolean hasBundledAssetTurnip() {
         try (InputStream in = getAssets().open("drivers/turnip/libvulkan_freedreno.so")) {
             return in != null;
@@ -3080,8 +3212,9 @@ public class SetupActivity extends Activity {
         }
         if (mTurnipStatusText != null) {
             if (maliSystem) {
-                if (mSystemVulkanInfo == null) mSystemVulkanInfo = SetupBridge.nativeSystemVulkanInfo();
-                mTurnipStatusText.setText(mSystemVulkanInfo);
+                String firstLine = mSystemVulkanInfo == null ? "System Vulkan selected; see Device & Vulkan Compatibility for probe details."
+                        : mSystemVulkanInfo.split("\n", 2)[0];
+                mTurnipStatusText.setText("Active driver preference: Mali system\n" + firstLine);
                 mTurnipStatusText.setTextColor(COL_TEXT_SECONDARY);
             } else if (usingCustomTurnip) {
                 mTurnipStatusText.setText("Active Vulkan driver: Custom Mesa Turnip");
@@ -3097,6 +3230,7 @@ public class SetupActivity extends Activity {
                 mTurnipStatusText.setTextColor(COL_TEXT_SECONDARY);
             }
         }
+        renderVulkanCompatibilitySummary();
         if (mTurnipPathText != null) {
             if (mHasTurnip && !mTurnipPath.isEmpty()) {
                 mTurnipPathText.setText(mTurnipPath);
