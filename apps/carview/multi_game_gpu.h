@@ -157,6 +157,9 @@ class MultiGameGpuHost {
                     const race::MlpCircuitData* mlp, const shift::vfs::VirtualFileSystem& vfs,
                     size_t& out_world_tris, size_t& out_xds_textures_used, std::string& error);
 
+  // Call only after Renderer::wait_idle(); releases retired world GPU allocations before a scene reload.
+  void release_world_resources_after_idle();
+
   bool load_and_upload_car(const shift::vfs::VirtualFileSystem& vfs,
                            const shift::catalog::IRacingCatalog& catalog, std::string_view requested_car,
                            std::string_view default_car, const world::MaterialProfile& mat,

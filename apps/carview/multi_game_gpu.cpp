@@ -4860,6 +4860,13 @@ void MultiGameGpuHost::retire_world_resources() {
   world_tex_id_to_mat_set_.clear();
 }
 
+void MultiGameGpuHost::release_world_resources_after_idle() {
+  if (!r_.device_) return;
+  retire_world_resources();
+  destroy_mesh(world_fallback_);
+  flush_deferred_destroys(true);
+}
+
 void MultiGameGpuHost::flush_deferred_destroys(bool force_all) {
   if (!r_.device_) return;
   auto flush_bufs = [&]() {

@@ -8239,6 +8239,7 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
         return false;
       }
       renderer.wait_idle();
+      gpu_host.release_world_resources_after_idle();
       world::AnimatedWorldSystem::clear_last_ground(nullptr);
       backend = std::move(ow);
       uploaded_world_gen = backend->visual_generation();
@@ -8255,7 +8256,11 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
         gpu_host.clear_showcase_pgeo_model();
       }
       size_t ntris = 0, ntex = 0;
-      (void)gpu_host.upload_world(*backend, mat_profile, nullptr, vfs, ntris, ntex, rerr);
+      if (!gpu_host.upload_world(*backend, mat_profile, nullptr, vfs, ntris, ntex, rerr)) {
+        std::fprintf(stderr, "[MaliCompat] FH2 world upload failed during transition to '%.*s': %s\n",
+                     int(target_name.size()), target_name.data(), rerr.c_str());
+        return false;
+      }
       current_hub_name = std::string(target_name);
       track_label = default_world + " (" + current_hub_name + ")";
 
@@ -8324,6 +8329,7 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
       return false;
     }
     renderer.wait_idle();
+    gpu_host.release_world_resources_after_idle();
     world::AnimatedWorldSystem::clear_last_ground(nullptr);
     backend = std::move(ct);
     uploaded_world_gen = backend->visual_generation();
@@ -8724,12 +8730,16 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
         }
       }
     }
+    bool selected_race_world_ready = true;
     if (sres.switch_hub_or_track && !sres.selected_world_or_hub.empty()) {
       const auto* ev = game_shell.selected_event();
       const uint32_t laps = ev ? ev->laps : 3u;
-      (void)reload_world_or_hub(sres.selected_world_or_hub, laps);
+      selected_race_world_ready = reload_world_or_hub(sres.selected_world_or_hub, laps);
     }
-    if (sres.start_race) {
+    if (sres.start_race && !selected_race_world_ready) {
+      std::fprintf(stderr, "[MaliCompat] race start cancelled because the selected world failed to load\n");
+    }
+    if (sres.start_race && selected_race_world_ready) {
       assists_cfg = game_shell.assists();
       const auto* ev = game_shell.selected_event();
       const std::string ev_title = ev ? ev->title : (track_label + " Grand Prix");

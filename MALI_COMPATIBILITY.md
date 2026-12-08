@@ -42,3 +42,7 @@ git merge upstream/main
 python3 tools/check-provenance.py
 git push origin feature/mali-native-compat
 ```
+
+## Relato de crash ao iniciar a primeira corrida (4 GB RAM)
+
+O usuário relata que o FH2 funciona no free roam e fecha ao iniciar a primeira corrida. Memória baixa é uma hipótese plausível, mas ainda não confirmada por `logcat`/OOM. Na troca de hub, `reload_world_or_hub` já aguardava a GPU ficar ociosa, mas `upload_world` mantinha buffers, imagens e descritores do mundo anterior em destruição adiada enquanto enviava o mundo novo. A transição agora libera esses recursos antigos após o `wait_idle`, valida o resultado do upload e cancela a largada se a troca de mundo falhar. Isso reduz o pico de memória gráfica; não elimina a sobreposição temporária dos dados CPU dos dois backends de mundo. A confirmação depende de build e teste no aparelho, incluindo captura de `logcat` para identificar OOM do Android, erro de alocação Vulkan ou outra falha.
