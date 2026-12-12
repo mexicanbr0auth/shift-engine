@@ -27,3 +27,7 @@ O decoder usa o pipeline existente de Xenos para variantes como CTX1 e DXT3A. DX
 ## Painel Android de compatibilidade Vulkan
 
 A aba Settings mostra um probe sob demanda do loader Vulkan do sistema Android: GPU, vendor/device ID, API, driver/driver ID, features Vulkan 1.2 de descriptor indexing quando disponíveis, extensões anunciadas e formatos que aceitam amostragem e transferência para imagem ótima. O probe não altera a seleção de driver nem ativa features; consulta o driver original do sistema independentemente do renderer escolhido. `Refresh probe` repete a leitura. `Share report` abre o seletor de compartilhamento do Android e só inclui dados do dispositivo, configuração gráfica/compatibilidade e resultado Vulkan; nenhum dado é enviado automaticamente. `Reset compatibility overrides to Auto` limpa somente os overrides de BCn, renderer de mundo, fila de transferência, alvo HDR, validation layers e DRS, preservando preset, driver, textura, anisotropia e demais configurações.
+
+## FH2 em Android com pouca RAM
+
+No Championship sem `--ai-count` explícito, o número padrão de rivais é ajustado pela RAM física reportada pelo sistema: 3 rivais até 4 GiB, 5 até 6 GiB, e 7 acima disso. O log `MaliCompat` registra o perfil aplicado. Para diagnóstico, `--ai-count N` substitui esse padrão. Essa mitigação diminui o pico de carregamento e a carga de simulação; não é uma correção comprovada para todos os crashes de largada.

@@ -29,3 +29,8 @@ adb exec-out screencap -p > mali-frame.png
 ```
 
 Repita com `midnight_lights`, `cockpit_mirrors`, `race_pack`, `autoshow_studio`, `ui4_heavy` e `cold_boot_switch`. Compare capturas nas mesmas câmeras, com resolução, clima, horário e preset iguais, usando PanVK somente numa instalação de referência independente. No free roam, registre um trecho com água visível e avalie terreno, estradas, vegetação, construções, céu, sombras e interfaces. Use corrida e showroom para veículos, normais, alpha e reflexos. Colete uma sessão prolongada e repita um teste com cache quente e outro após limpar somente o cache de texturas. Retorne JSON/CSV, capturas e logcat. FPS médio, 1% low, frame time, tempo de carregamento, RSS e VMA são registrados pelo benchmark. Nenhum desses números foi inferido a partir do probe.
+
+## Mitigação de memória FH2
+
+- Implementado ajuste de rivais no FH2 Championship Android baseado na RAM física: 4 carros no total até 4 GiB, 6 até 6 GiB e grid padrão acima disso. `--ai-count` explícito sobrepõe o ajuste.
+- Build Android ARM64 e reprodução da largada após essa mudança ainda pendentes. Também aguardamos `logcat` do aparelho de 4 GiB; portanto, a relação entre a mitigação e o crash não está confirmada.
