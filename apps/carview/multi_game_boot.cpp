@@ -8,7 +8,6 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -18,10 +17,6 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-
-#ifdef __ANDROID__
-#include <unistd.h>
-#endif
 
 #include "audio/multi_title_audio.h"
 #include "audio/video_decoder.h"
@@ -48,7 +43,6 @@
 #include "multi_game_replay_rewind.h"
 #include "multi_game_shell.h"
 #include "multi_game_showroom.h"
-#include "mali_diagnostics.h"
 #include "race/race_director.h"
 #include "race/racing_line_provider.h"
 #include "renderer.h"
@@ -87,15 +81,6 @@ std::string upper_ascii(std::string_view s) {
 bool ends_with_ci(std::string_view s, std::string_view suffix) {
   if (s.size() < suffix.size()) return false;
   return lower_ascii(s.substr(s.size() - suffix.size())) == lower_ascii(suffix);
-}
-
-uint64_t system_memory_bytes() {
-#ifdef __ANDROID__
-  const long page_size = sysconf(_SC_PAGESIZE);
-  const long page_count = sysconf(_SC_PHYS_PAGES);
-  if (page_size > 0 && page_count > 0) return uint64_t(page_size) * uint64_t(page_count);
-#endif
-  return 0;
 }
 
 fs::path resolve_ci_dir(const fs::path& base, std::string_view child) {
@@ -4386,19 +4371,7 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
   }
   int effective_ai_count = std::clamp(cfg.ai_count, 0, 15);
   if (is_fh2 && !showroom_mode && mode_lo == "championship" && !ai_count_explicit) {
-    effective_ai_count = 7;  // Default 8-car Championship grid (player + 7 AI rivals).
-    // Avoid a first-race memory spike on entry-level Android phones.
-    const uint64_t ram_bytes = system_memory_bytes();
-    constexpr uint64_t kGiB = 1024ull * 1024ull * 1024ull;
-    if (ram_bytes != 0 && ram_bytes <= 4ull * kGiB) {
-      effective_ai_count = 3;
-      mali_log("FH2 low-memory profile: detected %.1f GiB RAM; championship using a 4-car grid (override with --ai-count)",
-               double(ram_bytes) / double(kGiB));
-    } else if (ram_bytes != 0 && ram_bytes <= 6ull * kGiB) {
-      effective_ai_count = 5;
-      mali_log("FH2 memory profile: detected %.1f GiB RAM; championship using a 6-car grid (override with --ai-count)",
-               double(ram_bytes) / double(kGiB));
-    }
+    effective_ai_count = 7;  // Default 8-car Championship grid (player + 7 distinct multi-model AI rivals)
   }
   const size_t total_cars = showroom_mode ? 1u : (1u + size_t(effective_ai_count));
   std::vector<size_t> car_asset_indices(total_cars, player_asset_idx);
