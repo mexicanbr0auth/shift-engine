@@ -2341,6 +2341,13 @@ bool DriveSession::render_window_frame(uint64_t now, double frame_dt, bool menu_
                slice12.trainer_overlay.is_open() || hub_menu.open()));
           const int adpf_target =
               host.active_graphics.fps_cap > 0 ? host.active_graphics.fps_cap : std::max(60, host.display_hz);
+#ifdef __ANDROID__
+          // ARM's Vulkan vendor ID is available even on older Mali drivers that report
+          // driverID=0 or a generic driver name. Use it for Mali-family adaptation.
+          const bool mali_auto_drs = host.renderer.device_info().vendor_id == 0x13B5u;
+#else
+          constexpr bool mali_auto_drs = false;
+#endif
           adpf_session_.ensure_for_current_thread(adpf_target);
           carview::set_android_refresh_rate_hz(host.active_graphics.fps_cap == 0 ? 120 : adpf_target);
 #ifdef __ANDROID__
@@ -2353,7 +2360,9 @@ bool DriveSession::render_window_frame(uint64_t now, double frame_dt, bool menu_
             const bool drs_en_t =
                 (drs_env_t && *drs_env_t == '1')
                     ? true
-                    : ((drs_env_t && *drs_env_t == '0') ? false : host.active_graphics.dynamic_resolution);
+                    : ((drs_env_t && *drs_env_t == '0')
+                           ? false
+                           : (host.active_graphics.dynamic_resolution || mali_auto_drs));
             const bool vp_drs_avail =
                 !app.headless && !app.bench && host.active_graphics.scale >= 0 && drs_en_t &&
                 host.renderer.viewport_drs_supported();
@@ -2396,7 +2405,9 @@ bool DriveSession::render_window_frame(uint64_t now, double frame_dt, bool menu_
             const bool drs_enabled =
                 (drs_env && *drs_env == '1')
                     ? true
-                    : ((drs_env && *drs_env == '0') ? false : host.active_graphics.dynamic_resolution);
+                    : ((drs_env && *drs_env == '0')
+                           ? false
+                           : (host.active_graphics.dynamic_resolution || mali_auto_drs));
             if (!drs_enabled) {
               if (host.renderer.drs_scale() < 0.995f) host.renderer.set_drs_scale(1.0f);
               drs_prev_frame_s_ = 0.0;
@@ -2417,40 +2428,44 @@ bool DriveSession::render_window_frame(uint64_t now, double frame_dt, bool menu_
                 const double max_valid_dt = std::max(45.0, budget_ms * 4.0);
                 if (raw_dt_ms > 2.0 && raw_dt_ms < max_valid_dt) {
                   ++drs_frames_;
-                  // Wait through the initial 24-frame boot/shader warmup before filling the
-                  // symmetric 24-frame rolling window so cold-start spikes never drop scale on
-                  // open-road or cockpit scenes. Require genuine average over-budget frames
-                  // (ignoring +/-0.8 ms FIFO VSync phase jitter) and reset the window after
-                  // every step so one hitch can never cascade multiple steps.
-                  if (drs_frames_ > 24) {
+                  // Mali needs a shorter feedback loop: a 24-frame warmup plus a
+                  // 24-frame window left overloaded scenes visibly slow for seconds.
+                  // Keep the longer, more conservative window on other vendors.
+                  const uint32_t window_size = mali_auto_drs ? 12u : 24u;
+                  const uint32_t warmup_frames = mali_auto_drs ? 12u : 24u;
+                  if (drs_frames_ > warmup_frames) {
                     const double sample_dt = std::clamp(raw_dt_ms, 2.0, std::max(18.0, budget_ms * 2.2));
                     drs_win_ms_[drs_win_idx_] = sample_dt;
-                    drs_win_idx_ = (drs_win_idx_ + 1u) % 24u;
-                    if (drs_win_n_ < 24u) ++drs_win_n_;
+                    drs_win_idx_ = (drs_win_idx_ + 1u) % window_size;
+                    if (drs_win_n_ < window_size) ++drs_win_n_;
                   }
-                  if (drs_win_n_ >= 24u) {
+                  if (drs_win_n_ >= window_size) {
                     double sum_dt = 0.0;
                     uint32_t slow_n = 0u;
-                    const double slow_thresh = budget_ms + std::max(1.50, budget_ms * 0.16);
-                    for (uint32_t wi = 0; wi < 24u; ++wi) {
+                    const double slow_thresh = budget_ms + std::max(mali_auto_drs ? 0.90 : 1.50,
+                                                                    budget_ms * (mali_auto_drs ? 0.08 : 0.16));
+                    for (uint32_t wi = 0; wi < window_size; ++wi) {
                       const double v = drs_win_ms_[wi];
                       sum_dt += v;
                       if (v > slow_thresh) ++slow_n;
                     }
-                    const double mean_dt = sum_dt * (1.0 / 24.0);
+                    const double mean_dt = sum_dt / double(window_size);
                     drs_ema_gpu_ms_ = mean_dt;
-                    const float floor_s = app.low_preset ? 0.675f : 0.700f;
+                    const float floor_s = mali_auto_drs ? 0.650f : (app.low_preset ? 0.675f : 0.700f);
                     const float cur_drs = host.renderer.drs_scale();
                     float next_drs = cur_drs;
                     const uint64_t since = drs_frames_ - drs_last_change_;
-                    const double hi_margin = std::max(0.30, budget_ms * 0.036);
-                    const double mid_margin = std::max(0.20, budget_ms * 0.024);
+                    const double hi_margin = std::max(mali_auto_drs ? 0.20 : 0.30, budget_ms * 0.036);
+                    const double mid_margin = std::max(mali_auto_drs ? 0.12 : 0.20, budget_ms * 0.024);
                     const double up_margin = std::max(0.14, budget_ms * 0.017);
                     const bool genuinely_slow =
                         (mean_dt > budget_ms + hi_margin) || (mean_dt > budget_ms + mid_margin && slow_n >= 4u);
-                    if (genuinely_slow && cur_drs > floor_s + 0.005f && since >= 12) {
-                      const float step =
-                          (mean_dt > budget_ms + std::max(0.85, budget_ms * 0.10) || slow_n >= 8u) ? 0.050f : 0.025f;
+                    if (genuinely_slow && cur_drs > floor_s + 0.005f && since >= (mali_auto_drs ? 6u : 12u)) {
+                      const bool severe_overload =
+                          mean_dt > budget_ms + std::max(mali_auto_drs ? 0.55 : 0.85, budget_ms * 0.10) ||
+                          slow_n >= (mali_auto_drs ? (window_size * 2u / 3u) : 8u);
+                      const float step = mali_auto_drs ? (severe_overload ? 0.075f : 0.050f)
+                                                       : (severe_overload ? 0.050f : 0.025f);
                       next_drs = std::max(floor_s, cur_drs - step);
                       if (drs_last_was_up_ && since < 72) {
                         drs_up_holdback_ = std::min<uint32_t>(360u, drs_up_holdback_ * 2u);
@@ -2467,15 +2482,15 @@ bool DriveSession::render_window_frame(uint64_t now, double frame_dt, bool menu_
                       drs_last_change_ = drs_frames_;
                       drs_win_n_ = 0u;
                       drs_win_idx_ = 0u;
-                      std::fprintf(stderr, "[drs] vp_scale %.3f -> %.3f (%ux%u, dt_avg=%.2f ms, slow=%u/24, budget=%.2f ms)\n",
+                      std::fprintf(stderr, "[drs] vp_scale %.3f -> %.3f (%ux%u, dt_avg=%.2f ms, slow=%u/%u, budget=%.2f ms)\n",
                                    double(cur_drs), double(host.renderer.drs_scale()),
                                    host.renderer.active_render_width(), host.renderer.active_render_height(),
-                                   mean_dt, slow_n, budget_ms);
+                                   mean_dt, slow_n, window_size, budget_ms);
                     }
                   }
                 }
               } else {
-                const bool legacy_drs = (drs_env && *drs_env == '1') || app.low_preset || host.active_graphics.dynamic_resolution;
+                const bool legacy_drs = drs_enabled || app.low_preset;
                 const double gpu_ms = host.renderer.gpu_frame_ms();
                 if (legacy_drs && gpu_ms > 0.05 && gpu_ms < 250.0) {
                   ++drs_frames_;
@@ -2483,13 +2498,17 @@ bool DriveSession::render_window_frame(uint64_t now, double frame_dt, bool menu_
                   // Start adapting after shader warm-up, then reconsider twice per second.
                   // Strong overloads take a larger step so entry Mali devices do not spend
                   // several seconds below target while the render targets are being rebuilt.
-                  if (drs_frames_ > 30 && (drs_frames_ - drs_last_change_) >= 30) {
+                  const uint64_t drs_warmup_frames = mali_auto_drs ? 12u : 30u;
+                  const uint64_t drs_update_frames = mali_auto_drs ? 12u : 30u;
+                  if (drs_frames_ > drs_warmup_frames &&
+                      (drs_frames_ - drs_last_change_) >= drs_update_frames) {
                     const float cur_drs = host.renderer.drs_scale();
                     float next_drs = cur_drs;
-                    if (drs_ema_gpu_ms_ > budget_ms * 1.35 && cur_drs > 0.70f) {
-                      next_drs = std::max(0.70f, cur_drs - 0.10f);
-                    } else if (drs_ema_gpu_ms_ > budget_ms * 1.12 && cur_drs > 0.70f) {
-                      next_drs = std::max(0.70f, cur_drs - 0.05f);
+                    const float drs_floor = mali_auto_drs ? 0.65f : 0.70f;
+                    if (drs_ema_gpu_ms_ > budget_ms * 1.35 && cur_drs > drs_floor) {
+                      next_drs = std::max(drs_floor, cur_drs - (mali_auto_drs ? 0.10f : 0.10f));
+                    } else if (drs_ema_gpu_ms_ > budget_ms * 1.12 && cur_drs > drs_floor) {
+                      next_drs = std::max(drs_floor, cur_drs - (mali_auto_drs ? 0.075f : 0.05f));
                     } else if (drs_ema_gpu_ms_ < budget_ms * 0.78 && cur_drs < 1.0f) {
                       next_drs = std::min(1.0f, cur_drs + 0.025f);
                     }

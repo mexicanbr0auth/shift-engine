@@ -27,3 +27,7 @@ O decoder usa o pipeline existente de Xenos para variantes como CTX1 e DXT3A. DX
 ## Painel Android de compatibilidade Vulkan
 
 A aba Settings mostra um probe sob demanda do loader Vulkan do sistema Android: GPU, vendor/device ID, API, driver/driver ID, features Vulkan 1.2 de descriptor indexing quando disponíveis, extensões anunciadas e formatos que aceitam amostragem e transferência para imagem ótima. O probe não altera a seleção de driver nem ativa features; consulta o driver original do sistema independentemente do renderer escolhido. `Refresh probe` repete a leitura. `Share report` abre o seletor de compartilhamento do Android e só inclui dados do dispositivo, configuração gráfica/compatibilidade e resultado Vulkan; nenhum dado é enviado automaticamente. `Reset compatibility overrides to Auto` limpa somente os overrides de BCn, renderer de mundo, fila de transferência, alvo HDR, validation layers e DRS, preservando preset, driver, textura, anisotropia e demais configurações.
+
+## Resolução adaptativa automática em Mali
+
+O código do renderer ativa o DRS para `vendorID=0x13B5` no Android sem mudar o preset escolhido. Sobrecarga usa janela curta e passos maiores até 65% de escala; quando há margem, a escala retorna em passos pequenos. `SHIFT_DRS=0` desativa o ajuste durante diagnóstico. O efeito em FPS e frametime precisa de medição no aparelho, e a escala reduzida pode diminuir nitidez em cenas pesadas.

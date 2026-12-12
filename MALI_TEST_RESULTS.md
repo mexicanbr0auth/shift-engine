@@ -29,3 +29,9 @@ adb exec-out screencap -p > mali-frame.png
 ```
 
 Repita com `midnight_lights`, `cockpit_mirrors`, `race_pack`, `autoshow_studio`, `ui4_heavy` e `cold_boot_switch`. Compare capturas nas mesmas câmeras, com resolução, clima, horário e preset iguais, usando PanVK somente numa instalação de referência independente. No free roam, registre um trecho com água visível e avalie terreno, estradas, vegetação, construções, céu, sombras e interfaces. Use corrida e showroom para veículos, normais, alpha e reflexos. Colete uma sessão prolongada e repita um teste com cache quente e outro após limpar somente o cache de texturas. Retorne JSON/CSV, capturas e logcat. FPS médio, 1% low, frame time, tempo de carregamento, RSS e VMA são registrados pelo benchmark. Nenhum desses números foi inferido a partir do probe.
+
+## DRS automático para Mali no FH1
+
+- Alterado o renderer para reconhecer ARM por vendorID `0x13B5`, inclusive quando o driver informa `driverID=0`/nome genérico. Em Android, ativa DRS sem substituir o preset salvo; janela de 12 quadros, resposta mais forte sob sobrecarga e piso de 65%. `SHIFT_DRS=0` desativa para diagnóstico.
+- Os números antigos do overlay (31 FPS/32,94 ms na escala cheia e 57–68 FPS/14,76–16,33 ms em 75%) são anteriores à mudança e não são resultados desta compilação.
+- A alteração ainda aguarda build Android, instalação e medição controlada no SM-A075M. `adb devices -l` não encontrou aparelho conectado nesta sessão.
