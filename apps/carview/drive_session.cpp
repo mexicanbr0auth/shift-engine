@@ -454,7 +454,7 @@ void DriveSession::netplay_update() {
     state.session = netplay_session;
     state.peer = netplay_peer;
     state.sequence = ++netplay_sequence;
-    state.car_key = uint32_t(info.id);
+    state.car_key = uint32_t(info.car_id);
     state.x = float(p.x); state.y = float(p.y); state.z = float(p.z);
     state.heading = std::atan2(float(f.x), float(f.z));
     state.speed_mps = float(vehicle.speed());
