@@ -248,6 +248,7 @@ struct DriveSession {
   drive::netplay::PeerTransport netplay_transport;
   drive::netplay::VehicleStateBuffer netplay_states;
   drive::netplay::VehicleState netplay_remote{};
+  bool netplay_have_remote = false;
   uint64_t netplay_session = 0;
   uint32_t netplay_peer = 0, netplay_sequence = 0;
   int netplay_menu_selection = 0;

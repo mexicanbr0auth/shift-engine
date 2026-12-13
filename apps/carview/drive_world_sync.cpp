@@ -345,7 +345,7 @@ void DriveSession::place_world() {
           using NetClock = std::chrono::steady_clock;
           const uint64_t now_us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
               NetClock::now().time_since_epoch()).count());
-          if (netplay_states.fresh(now_us)) {
+          if (netplay_have_remote && netplay_states.fresh(now_us)) {
             float pm[16], gm[16];
             drive::model_to_world(info, vehicle, pm);
             const drive::Quat q{0.0, std::sin(double(netplay_remote.heading) * 0.5), 0.0,

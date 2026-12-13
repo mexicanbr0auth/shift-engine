@@ -405,6 +405,7 @@ bool DriveSession::netplay_host(std::string* error) {
   }
 #endif
   netplay_states.clear();
+  netplay_have_remote = false;
   netplay_sequence = 0;
   netplay_status = "Hosting; waiting for peer on UDP 38741";
   return true;
@@ -427,6 +428,7 @@ bool DriveSession::netplay_join(std::string* error) {
     return false;
   }
   netplay_states.clear();
+  netplay_have_remote = false;
   netplay_sequence = 0;
   netplay_status = "Joining; waiting for host state";
   return true;
@@ -435,6 +437,7 @@ bool DriveSession::netplay_join(std::string* error) {
 void DriveSession::netplay_disconnect() {
   netplay_transport.close();
   netplay_states.clear();
+  netplay_have_remote = false;
   netplay_session = 0;
   netplay_peer = 0;
   netplay_next_send_us = 0;
@@ -446,7 +449,10 @@ void DriveSession::netplay_update() {
   using Clock = std::chrono::steady_clock;
   const uint64_t now = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count());
   drive::netplay::VehicleState received{};
-  if (netplay_transport.receive(received)) netplay_states.push(received, now);
+  if (netplay_transport.receive(received) && netplay_states.push(received, now)) {
+    netplay_remote = received;
+    netplay_have_remote = true;
+  }
   if (!netplay_next_send_us || now >= netplay_next_send_us) {
     const auto p = vehicle.position();
     const auto f = drive::rotate(vehicle.orientation(), {0, 0, 1});
@@ -464,7 +470,10 @@ void DriveSession::netplay_update() {
   if (netplay_states.fresh(now)) {
     netplay_status = netplay_transport.connected() ? "Connected; remote car synchronized" : "Receiving remote car";
     drive::netplay::VehicleState sample{};
-    if (netplay_states.sample(now > 100000 ? now - 100000 : 0, sample)) netplay_remote = sample;
+    if (netplay_states.sample(now > 100000 ? now - 100000 : 0, sample)) {
+      netplay_remote = sample;
+      netplay_have_remote = true;
+    }
   } else if (netplay_transport.connected()) {
     netplay_status = "Peer timed out; reconnect from this screen";
   }
