@@ -54,3 +54,7 @@ No Android, o renderer identifica dispositivos ARM pelo `vendorID=0x13B5`, inclu
 ## Culling GPU-driven em Mali
 
 O caminho `WorldGpu` é agora selecionado automaticamente em Android quando `vendorID=0x13B5`. Ele permanece condicionado às features Vulkan reais de descriptor indexing, multi-draw indirect e draw-indirect-count que o caminho exige; se alguma faltar, o renderer mantém o desenho direto sem habilitar feature falsa. Adreno/Turnip e Apple mantêm o comportamento anterior. `SHIFT_GPU_WORLD=0` força o caminho direto para comparar ou diagnosticar. A seleção e as capacidades são registradas localmente com `MaliCompat`.
+
+## Caminho direto Mali sem multi-draw indirect
+
+O relatório SM-A075M/r54p1 mostra `multiDrawIndirect=false`, `drawIndirectCount=false` e `maxDrawIndirectCount=1`. Portanto o `WorldGpu` não pode ser habilitado com segurança nesse driver, mesmo com descriptor indexing disponível; o renderer mantém o caminho direto. Para reduzir custo de culling nesse fallback, os draws válidos agora são agrupados em células espaciais de 64 m com AABBs conservadores; células inteiras fora do frustum são rejeitadas antes dos testes individuais. Os draws dentro das células ainda passam pelo culling original.

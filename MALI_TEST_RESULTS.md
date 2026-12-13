@@ -40,3 +40,8 @@ Repita com `midnight_lights`, `cockpit_mirrors`, `race_pack`, `autoshow_studio`,
 
 - Ativado o caminho GPU-driven existente por padrão em Android ARM (`vendorID=0x13B5`), sem modificar as regras de habilitação de features: drivers sem requisitos completos permanecem no caminho direto. Adreno/Turnip e Apple não mudam. `MaliCompat` registra o caminho e recursos relevantes.
 - A melhoria de CPU/draw submission é esperada em cenas grandes, mas não medida ainda no SM-A075M. O APK anterior em que o usuário observou 23 FPS não contém esta otimização. A build desta alteração e validação visual ainda estão pendentes.
+
+## Recurso Vulkan confirmado no SM-A075M/r54p1
+
+- Relatório fornecido pelo usuário: `multiDrawIndirect=false`, `drawIndirectCount=false`, `maxDrawIndirectCount=1`. Assim, apesar de descriptor indexing/runtime array/nonuniform suportados e limites de descriptors amplos, o gate atual do `WorldGpu` corretamente seleciona `direct` nesta GPU. `shaderSampledImageArrayNonUniformIndexingNative=false` não é a causa.
+- Adicionado culling espacial por células conservadoras no caminho direto do FH1: evita repetir os quatro testes de frustum em cada draw quando a célula inteira está fora da tela. Não altera os testes individuais das células visíveis. APK e teste visual ainda pendentes; nenhum ganho de FPS foi medido.

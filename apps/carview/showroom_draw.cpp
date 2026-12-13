@@ -1622,16 +1622,17 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
       const float x = clip[c * 4 + 0], y = clip[c * 4 + 1], w = clip[c * 4 + 3];
       planes[0][c] = w + x, planes[1][c] = w - x, planes[2][c] = w + y, planes[3][c] = w - y;
     }
-    auto outside = [&](const WorldGeometry::Draw& d) {
+    auto outside_bounds = [&](const auto& box_min, const auto& box_max) {
       for (const auto& p : planes) {
         // The box's corner furthest along the plane's normal.
-        const float x = p[0] >= 0 ? d.box_max[0] : d.box_min[0];
-        const float y = p[1] >= 0 ? d.box_max[1] : d.box_min[1];
-        const float z = p[2] >= 0 ? d.box_max[2] : d.box_min[2];
+        const float x = p[0] >= 0 ? box_max[0] : box_min[0];
+        const float y = p[1] >= 0 ? box_max[1] : box_min[1];
+        const float z = p[2] >= 0 ? box_max[2] : box_min[2];
         if (p[0] * x + p[1] * y + p[2] * z + p[3] < 0) return true;
       }
       return false;
     };
+    auto outside = [&](const WorldGeometry::Draw& d) { return outside_bounds(d.box_min, d.box_max); };
     int bias = -1;  // the depth bias set: -1 none yet, else the decal flag
     const auto eye = eye_in_scenery(transform);
     // Bucket visible pass_mode==1 draws so ALL discard-free solid opaque terrain/roads/buildings
@@ -1645,13 +1646,58 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
     if (use_cpu_fast_list &&
         (!world_cpu_list_valid_ || world_cpu_list_gen_ != world_generation_ ||
          world_cpu_list_count_ != draws.size())) {
+      world_cpu_cull_cells_.clear();
+      world_cpu_always_opaque_indices_.clear();
+      world_cpu_always_blended_indices_.clear();
       world_cpu_opaque_indices_.clear();
       world_cpu_blended_indices_.clear();
+      // Spatial buckets amortize four frustum-plane tests across each group of
+      // nearby draws. Cell bounds are unions of member bounds, so rejecting a
+      // cell cannot hide geometry that intersects the view.
+      constexpr float kWorldCpuCullCellSize = 64.0f;
+      thread_local std::unordered_map<uint64_t, size_t> cell_by_key;
+      cell_by_key.clear();
+      cell_by_key.reserve(draws.size() / 8u + 1u);
+      auto cell_key = [](int32_t x, int32_t z) {
+        return (uint64_t(uint32_t(x)) << 32u) | uint64_t(uint32_t(z));
+      };
       for (uint32_t di = 0; di < uint32_t(draws.size()); ++di) {
         const auto& d = draws[di];
         if (d.gpu) continue;
-        if (d.blend < 2) world_cpu_opaque_indices_.push_back(di);
-        else world_cpu_blended_indices_.push_back(di);
+        const bool blended = d.blend >= 2;
+        auto& all = blended ? world_cpu_blended_indices_ : world_cpu_opaque_indices_;
+        all.push_back(di);
+        bool finite_bounds = d.cull;
+        for (int axis = 0; axis < 3 && finite_bounds; ++axis) {
+          finite_bounds = std::isfinite(d.box_min[axis]) && std::isfinite(d.box_max[axis]) &&
+                          d.box_min[axis] <= d.box_max[axis];
+        }
+        if (!finite_bounds) {
+          (blended ? world_cpu_always_blended_indices_ : world_cpu_always_opaque_indices_).push_back(di);
+          continue;
+        }
+        const float cx = (d.box_min[0] + d.box_max[0]) * 0.5f;
+        const float cz = (d.box_min[2] + d.box_max[2]) * 0.5f;
+        const int32_t cell_x = int32_t(std::floor(cx / kWorldCpuCullCellSize));
+        const int32_t cell_z = int32_t(std::floor(cz / kWorldCpuCullCellSize));
+        const uint64_t key = cell_key(cell_x, cell_z);
+        auto [it, inserted] = cell_by_key.emplace(key, world_cpu_cull_cells_.size());
+        if (inserted) {
+          WorldCpuCullCell cell{};
+          for (int axis = 0; axis < 3; ++axis) {
+            cell.box_min[axis] = d.box_min[axis];
+            cell.box_max[axis] = d.box_max[axis];
+          }
+          world_cpu_cull_cells_.push_back(std::move(cell));
+        } else {
+          auto& cell = world_cpu_cull_cells_[it->second];
+          for (int axis = 0; axis < 3; ++axis) {
+            cell.box_min[axis] = std::min(cell.box_min[axis], d.box_min[axis]);
+            cell.box_max[axis] = std::max(cell.box_max[axis], d.box_max[axis]);
+          }
+        }
+        auto& cell = world_cpu_cull_cells_[it->second];
+        (blended ? cell.blended : cell.opaque).push_back(di);
       }
       world_cpu_list_gen_ = world_generation_;
       world_cpu_list_count_ = draws.size();
@@ -1804,10 +1850,24 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
         world_buckets_[0].push_back(di);
       }
     };
-    if (use_cpu_fast_list && pass_mode == 1) {
-      for (uint32_t di : world_cpu_opaque_indices_) process_draw(di);
-    } else if (use_cpu_fast_list && pass_mode == 2) {
-      for (uint32_t di : world_cpu_blended_indices_) process_draw(di);
+    if (use_cpu_fast_list && (pass_mode == 1 || pass_mode == 2)) {
+      const bool blended = pass_mode == 2;
+      auto& always = blended ? world_cpu_always_blended_indices_ : world_cpu_always_opaque_indices_;
+      auto& all = blended ? world_cpu_blended_indices_ : world_cpu_opaque_indices_;
+      if (!world_cull_) {
+        for (uint32_t di : all) process_draw(di);
+      } else {
+        for (uint32_t di : always) process_draw(di);
+        for (const auto& cell : world_cpu_cull_cells_) {
+          const auto& indices = blended ? cell.blended : cell.opaque;
+          if (indices.empty()) continue;
+          if (outside_bounds(cell.box_min, cell.box_max)) {
+            world_stats_.culled += indices.size();
+            continue;
+          }
+          for (uint32_t di : indices) process_draw(di);
+        }
+      }
     } else {
       for (uint32_t di = 0; di < uint32_t(draws.size()); ++di) process_draw(di);
     }

@@ -1683,6 +1683,15 @@ class Showroom {
   std::chrono::steady_clock::time_point fade_start_{};
   double swap_fade_seconds_ = 0;
   std::vector<WorldGeometry::Draw> world_draws_;
+  struct WorldCpuCullCell {
+    std::array<float, 3> box_min{};
+    std::array<float, 3> box_max{};
+    std::vector<uint32_t> opaque;
+    std::vector<uint32_t> blended;
+  };
+  std::vector<WorldCpuCullCell> world_cpu_cull_cells_;
+  std::vector<uint32_t> world_cpu_always_opaque_indices_;
+  std::vector<uint32_t> world_cpu_always_blended_indices_;
   std::vector<uint32_t> world_cpu_opaque_indices_;
   std::vector<uint32_t> world_cpu_blended_indices_;
   uint64_t world_cpu_list_gen_ = UINT64_MAX;
