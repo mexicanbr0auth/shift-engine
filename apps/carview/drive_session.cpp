@@ -463,7 +463,8 @@ void DriveSession::netplay_update() {
   }
   if (netplay_states.fresh(now)) {
     netplay_status = netplay_transport.connected() ? "Connected; remote car synchronized" : "Receiving remote car";
-    if (auto sample = netplay_states.sample(now > 100000 ? now - 100000 : 0)) netplay_remote = *sample;
+    drive::netplay::VehicleState sample{};
+    if (netplay_states.sample(now > 100000 ? now - 100000 : 0, sample)) netplay_remote = sample;
   } else if (netplay_transport.connected()) {
     netplay_status = "Peer timed out; reconnect from this screen";
   }
