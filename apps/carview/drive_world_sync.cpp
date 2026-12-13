@@ -337,6 +337,43 @@ void DriveSession::place_world() {
         poll_async_guest_loads();
         if (traffic && !barn_hide_ai) traffic->place(info, vehicle);
         else host.showroom.set_instances({});
+        // A remote peer is a visual free-roam instance. It shares the loaded
+        // showroom model for this first prototype, so no extra model upload or
+        // per-frame allocation is needed. The protocol intentionally does not
+        // claim synchronized physics or collision authority.
+        if (netplay_session && !app.race && !replay_viewer.active() && !barn_hide_ai) {
+          using NetClock = std::chrono::steady_clock;
+          const uint64_t now_us = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
+              NetClock::now().time_since_epoch()).count());
+          if (netplay_states.fresh(now_us)) {
+            float pm[16], gm[16];
+            drive::model_to_world(info, vehicle, pm);
+            const drive::Quat q{0.0, std::sin(double(netplay_remote.heading) * 0.5), 0.0,
+                                std::cos(double(netplay_remote.heading) * 0.5)};
+            drive::model_to_world(info, q, {double(netplay_remote.x), double(netplay_remote.y), double(netplay_remote.z)}, gm);
+            double p[16], g[16];
+            for (int i = 0; i < 16; ++i) p[i] = pm[i], g[i] = gm[i];
+            const double a=p[0], b=p[4], c=p[8], d=p[1], e=p[5], f=p[9], h=p[2], j=p[6], k=p[10];
+            const double det=a*(e*k-f*j)-b*(d*k-f*h)+c*(d*j-e*h);
+            const double r=std::fabs(det)>1e-12 ? 1.0/det : 0.0;
+            const double inv[9]={(e*k-f*j)*r,(c*j-b*k)*r,(b*f-c*e)*r,
+                                 (f*h-d*k)*r,(a*k-c*h)*r,(c*d-a*f)*r,
+                                 (d*j-e*h)*r,(b*h-a*j)*r,(a*e-b*d)*r};
+            double world_to_player[16]{};
+            for (int row=0; row<3; ++row) for (int col=0; col<3; ++col) world_to_player[col*4+row]=inv[row*3+col];
+            for (int row=0; row<3; ++row)
+              world_to_player[12+row]=-(inv[row*3]*p[12]+inv[row*3+1]*p[13]+inv[row*3+2]*p[14]);
+            world_to_player[15]=1.0;
+            Showroom::Instance peer{};
+            peer.car=&host.showroom;
+            for (int col=0; col<4; ++col) for (int row=0; row<4; ++row) {
+              double v=0.0;
+              for (int z=0; z<4; ++z) v+=world_to_player[z*4+row]*g[col*4+z];
+              peer.model[col*4+row]=float(v);
+            }
+            host.showroom.add_instances({peer});
+          }
+        }
         if (replay_viewer.active() && replay_viewer.current_cars().size() > 1) {
           // Multi-car Replay: player (slot 0) stays on host.showroom; place every recorded
           // opponent/traffic car (slot > 0) onto its own guest Showroom in player-local space.

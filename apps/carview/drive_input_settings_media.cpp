@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -1017,17 +1018,30 @@ bool DriveSession::handle_settings_and_media_event(const SDL_Event& e) {
             if (menu.open) {
               using PScreen = PauseMenu::Screen;
               const bool on_rows = menu.screen == PScreen::kList;
+              const bool on_network = menu.screen == PScreen::kMultiplayer;
               const int n_sponsors = app.have_skills_data ? int(app.skills_data.sponsor_challenges.size()) : 0;
               auto move_sel = [&](int by) {
                 if (on_rows) menu.move(by);
                 else if (menu.screen == PScreen::kSponsorChallenges && n_sponsors > 0)
                   menu.sponsor_selected = carview::wrap_row(menu.sponsor_selected, by, n_sponsors);
+                else if (on_network) netplay_menu_selection = std::clamp(netplay_menu_selection + by, 0, 5);
                 else return;
                 app.audio_host.trigger_ui(audio::UiCue::kVscroll);
               };
               auto accept = [&]() {
                 // The popups over the rows: A confirms QUIT, or closes the
                 // NO NETWORK ACCESS popup.
+                if (on_network) {
+                  app.audio_host.trigger_ui(audio::UiCue::kAccept);
+                  std::string err;
+                  if (netplay_menu_selection == 0) netplay_host(&err);
+                  else if (netplay_menu_selection == 2 || netplay_menu_selection == 3) {
+                    if (app.window && !netplay_text_input) SDL_StartTextInput(app.window);
+                    netplay_text_input = true;
+                  } else if (netplay_menu_selection == 4) netplay_join(&err);
+                  else if (netplay_menu_selection == 5) netplay_disconnect();
+                  return;
+                }
                 if (menu.screen == PScreen::kConfirm) {
                   app.audio_host.trigger_ui(audio::UiCue::kAccept);
                   confirm_pause_popup();
@@ -1042,14 +1056,28 @@ bool DriveSession::handle_settings_and_media_event(const SDL_Event& e) {
                 choose();
               };
               auto resume = [&]() {
+                if (netplay_text_input && app.window) SDL_StopTextInput(app.window);
+                netplay_text_input = false;
                 menu.open = false;
                 menu.screen = PScreen::kList;
                 app.audio_host.trigger_ui(audio::UiCue::kUnPause);
               };
               const bool difficulty = on_rows && menu.selected_action() == PauseMenu::kDifficulty;
+              if (e.type == SDL_EVENT_TEXT_INPUT && on_network && netplay_text_input) {
+                std::string& dst = netplay_menu_selection == 2 ? netplay_address : netplay_code;
+                const size_t limit = netplay_menu_selection == 2 ? 15u : 16u;
+                for (const char* c = e.text.text; c && *c && dst.size() < limit; ++c) {
+                  const unsigned char ch = static_cast<unsigned char>(*c);
+                  if ((netplay_menu_selection == 2 && ((ch >= '0' && ch <= '9') || ch == '.' )) ||
+                      (netplay_menu_selection == 3 && std::isxdigit(ch))) dst.push_back(char(std::toupper(ch)));
+                }
+              }
               if (e.type == SDL_EVENT_KEY_DOWN) {
                 const SDL_Keycode k = e.key.key;
-                if (k == SDLK_ESCAPE && !e.key.repeat) {
+                if (on_network && netplay_text_input && k == SDLK_BACKSPACE) {
+                  std::string& dst = netplay_menu_selection == 2 ? netplay_address : netplay_code;
+                  if (!dst.empty()) dst.pop_back();
+                } else if (k == SDLK_ESCAPE && !e.key.repeat) {
                   pause_back();
                 } else if (k == SDLK_UP || k == SDLK_W) {
                   move_sel(-1);
@@ -1081,13 +1109,17 @@ bool DriveSession::handle_settings_and_media_event(const SDL_Event& e) {
                   accept();
                 }
               }
-              if (e.type == SDL_EVENT_MOUSE_MOTION && on_rows) {
+              if (e.type == SDL_EVENT_MOUSE_MOTION && (on_rows || on_network)) {
                 carview::ui::HitZone hz{};
                 const int n_menu = int(menu.rows().size());
-                if (ui_mouse_hit(e.motion.x, e.motion.y, hz) && hz.group == carview::ui::kHitRow && hz.index >= 0 &&
-                    hz.index < n_menu && menu.selected != hz.index) {
-                  menu.selected = hz.index;
-                  app.audio_host.trigger_ui(audio::UiCue::kVscroll);
+                if (ui_mouse_hit(e.motion.x, e.motion.y, hz) && hz.group == carview::ui::kHitRow && hz.index >= 0) {
+                  if (on_rows && hz.index < n_menu && menu.selected != hz.index) {
+                    menu.selected = hz.index;
+                    app.audio_host.trigger_ui(audio::UiCue::kVscroll);
+                  } else if (on_network && hz.index < 6 && netplay_menu_selection != hz.index) {
+                    netplay_menu_selection = hz.index;
+                    app.audio_host.trigger_ui(audio::UiCue::kVscroll);
+                  }
                 }
               }
               if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
@@ -1099,6 +1131,9 @@ bool DriveSession::handle_settings_and_media_event(const SDL_Event& e) {
                   if (ui_mouse_hit(e.button.x, e.button.y, hz)) {
                     if (on_rows && hz.group == carview::ui::kHitRow && hz.index >= 0 && hz.index < n_menu) {
                       menu.selected = hz.index;
+                      accept();
+                    } else if (on_network && hz.group == carview::ui::kHitRow && hz.index >= 0 && hz.index < 6) {
+                      netplay_menu_selection = hz.index;
                       accept();
                     } else if (hz.group == carview::ui4::kHitButton) {
                       // The help bar: rows A SELECT, B RESUME/BACK;

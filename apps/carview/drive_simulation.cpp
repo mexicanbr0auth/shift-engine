@@ -887,6 +887,7 @@ int64_t DriveSession::current_make_id() {
 }
 
 bool DriveSession::step(const drive::Input& user_in) {
+        netplay_update();
         const auto ph_t0 = std::chrono::steady_clock::now();
         // Guard against unexpected backward time jumps while respecting rewind resume
         // (which calls sync_rewind_guard in restore_world_rewind so restored chains stay

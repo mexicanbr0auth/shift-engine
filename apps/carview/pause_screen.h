@@ -80,6 +80,8 @@ struct PauseScreenHud {
   bool confirm_race = false;  // kConfirm asks for QUIT RACE (else QUIT)
   bool in_rally_world = false;
   bool rally_champion = false;
+  std::vector<std::string> network_lines;
+  int network_selection = 0;
 };
 
 // The popup over the rows (kOffline, kConfirm): its title, message and help

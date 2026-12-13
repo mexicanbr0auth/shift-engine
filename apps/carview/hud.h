@@ -60,6 +60,7 @@ struct PauseMenu {
     kQuit,
     kMessageCentre,
     kSponsorChallenges,
+    kMultiplayer,
     kCareerPage  // the engine's career board (MY PROFILE opens the original tree)
   };
   // What the open menu shows: its unified row list, or a screen/popup opened
@@ -67,7 +68,7 @@ struct PauseMenu {
   // kOffline: MESSAGE CENTER offline, the NO NETWORK ACCESS popup over the
   // rows (29_message_center_offline_orig.png); kConfirm: QUIT's (and QUIT
   // RACE's) confirmation over the rows (28_quit_prompt_orig.png).
-  enum class Screen { kList, kMessageCentre, kSponsorChallenges, kOffline, kConfirm };
+  enum class Screen { kList, kMessageCentre, kSponsorChallenges, kOffline, kConfirm, kMultiplayer };
   bool open = false;
   bool in_race = false;
   bool in_rally_world = false;
@@ -102,7 +103,7 @@ struct PauseMenu {
       return {kRestartRace, kMap,    kSettings,          kDifficulty, kCheats,
               kPhotoMode,   kReplay, kSponsorChallenges, kCareer,     kQuitRace};
     }
-    std::vector<Action> v = {kMap};
+    std::vector<Action> v = {kMap, kMultiplayer};
     if (!in_rally_world && has_club) v.push_back(kClub);
     if (!in_rally_world && has_rally) v.push_back(kRally);
     for (Action a : {kSettings, kCheats, kPhotoMode, kMessageCentre, kSponsorChallenges, kCareer}) v.push_back(a);

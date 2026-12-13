@@ -30,13 +30,28 @@ cover codec validation and local UDP exchange.
 
 `VehicleStateBuffer` is a fixed-capacity (32 sample) interpolation buffer with
 wrap-safe sequence checks, shortest-arc heading interpolation, and a freshness
-timeout query. It avoids per-packet heap allocations and is intended to feed a
-remote guest-car transform at a small render delay.
+timeout query. The free-roam session now polls the transport without blocking,
+sends vehicle snapshots at 20 Hz, and draws a remote car instance using a
+100 ms interpolation delay. The pause menu exposes **ONLINE FREEROAM** with
+Host, IPv4 and session-code entry, Join, and Disconnect controls. Text entry uses
+SDL's Android text input; the rows can be selected with touch, a gamepad, or a
+keyboard.
 
-The transport and interpolation buffer are not yet connected to the in-game
-Multiplayer menu, vehicle simulation, or remote-car rendering. Do not use this
-prototype as a claim that two phones can already play together. The next step is
-to connect host/join controls and the state buffer to the free-roam session, then
-spawn and draw the remote guest car.
-Race authority, collisions, shared progression, reconnects, and anti-cheat are
-out of scope for the first playable prototype.
+## Current playable slice
+
+1. Install and authorize both phones on the same private ZeroTier network.
+2. Load the same world (Colorado) and enter free roam on both phones.
+3. On the host, open Pause → ONLINE FREEROAM → Host ZeroTier session. Share the
+   displayed ZeroTier IPv4 and 16-digit session code with the other player.
+4. On the joining phone, select Join IPv4 and enter the host address, select
+   Session code and enter the code, then select Join session.
+5. Once the status says connected, drive around. The other player's position,
+   heading and speed are sent over UDP; the remote car currently uses the local
+   player's loaded car model as a visual placeholder.
+
+This is an early free-roam slice, not full synchronized multiplayer. It has no
+shared physics or collisions, no vehicle-specific remote model selection, no
+race sessions, progression/save sharing, NAT traversal, reconnect handshake, or
+server/relay. Both phones must have compatible world data and remain reachable
+on the private VPN. A fresh Android build and two-device play session are still
+required to confirm the UI, VPN routing, and rendered transform on hardware.

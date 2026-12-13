@@ -30,6 +30,8 @@
 #include "drive/driving_line.h"
 #include "drive/lamps.h"
 #include "drive/replay.h"
+#include "drive/netplay.h"
+#include "drive/netplay_transport.h"
 #include "drive/rewind.h"
 #include "drive/rumble.h"
 #include "drive/vehicle.h"
@@ -243,6 +245,15 @@ struct DriveSession {
   int prev_audio_skill_mult = 1;
   uint32_t prev_codriver_completed = 0;
   drive::Vehicle vehicle;
+  drive::netplay::PeerTransport netplay_transport;
+  drive::netplay::VehicleStateBuffer netplay_states;
+  drive::netplay::VehicleState netplay_remote{};
+  uint64_t netplay_session = 0;
+  uint32_t netplay_peer = 0, netplay_sequence = 0;
+  int netplay_menu_selection = 0;
+  std::string netplay_address, netplay_code, netplay_local_address, netplay_status = "Offline";
+  bool netplay_text_input = false;
+  uint64_t netplay_next_send_us = 0;
 
   std::vector<float> audio_track;
   std::unique_ptr<TrafficView> traffic;
@@ -704,6 +715,10 @@ struct DriveSession {
   void open_replay_viewer(bool browser_if_empty);
   std::vector<PromoCarCandidate> gather_promo_candidates();
   void place_world();
+  bool netplay_host(std::string* error = nullptr);
+  bool netplay_join(std::string* error = nullptr);
+  void netplay_disconnect();
+  void netplay_update();
   audio::View audio_view();
   void prune_world_rewind();
   void capture_world_rewind(uint64_t snap_id);

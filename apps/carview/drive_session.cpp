@@ -10,6 +10,15 @@
 #include <deque>
 #include <filesystem>
 #include <map>
+#include <random>
+#include <iomanip>
+#include <sstream>
+#include <string_view>
+#if !defined(_WIN32)
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
+#endif
 #include <mutex>
 #include <sqlite3.h>
 #include <string>
@@ -359,6 +368,106 @@ DriveSession::DriveSession(DriveApp& a, DriveWorldHost& h)
       photos_dir(default_photos_dir()),
       replays_dir(default_replays_dir()),
       prev_rumble_gear(vehicle.gear()) {}
+
+
+
+bool DriveSession::netplay_host(std::string* error) {
+  netplay_disconnect();
+  const auto seed = uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
+  std::random_device rd;
+  netplay_session = (seed ^ (uint64_t(rd()) << 32) ^ uint64_t(rd())) | 1u;
+  netplay_peer = 1;
+  if (!netplay_transport.open_host(38741, netplay_session, netplay_peer, error)) {
+    netplay_status = error && !error->empty() ? *error : "Could not open UDP port 38741";
+    netplay_session = 0;
+    return false;
+  }
+  std::ostringstream code;
+  code << std::uppercase << std::hex << std::setw(16) << std::setfill('0') << netplay_session;
+  netplay_code = code.str();
+  netplay_address.clear();
+  netplay_local_address.clear();
+#if !defined(_WIN32)
+  ifaddrs* all = nullptr;
+  if (getifaddrs(&all) == 0) {
+    for (ifaddrs* it = all; it; it = it->ifa_next) {
+      if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET) continue;
+      char ip[INET_ADDRSTRLEN]{};
+      auto* a = reinterpret_cast<sockaddr_in*>(it->ifa_addr);
+      if (!inet_ntop(AF_INET, &a->sin_addr, ip, sizeof(ip))) continue;
+      const unsigned first = ntohl(a->sin_addr.s_addr) >> 24;
+      if ((first == 10 || first == 172 || first == 192) && std::string_view(it->ifa_name).find("lo") != 0) {
+        netplay_local_address = ip;
+        if (std::string_view(it->ifa_name).find("zt") != std::string_view::npos) break;
+      }
+    }
+    freeifaddrs(all);
+  }
+#endif
+  netplay_states.clear();
+  netplay_sequence = 0;
+  netplay_status = "Hosting; waiting for peer on UDP 38741";
+  return true;
+}
+
+bool DriveSession::netplay_join(std::string* error) {
+  netplay_disconnect();
+  char* end = nullptr;
+  const uint64_t session = std::strtoull(netplay_code.c_str(), &end, 16);
+  if (netplay_code.empty() || !end || *end != '\0' || !session) {
+    if (error) *error = "Enter the host's 16-digit session code";
+    netplay_status = "Invalid session code";
+    return false;
+  }
+  netplay_session = session;
+  netplay_peer = 2;
+  if (!netplay_transport.open_join(netplay_address, 38741, netplay_session, netplay_peer, error)) {
+    netplay_status = error && !error->empty() ? *error : "Could not connect to host";
+    netplay_session = 0;
+    return false;
+  }
+  netplay_states.clear();
+  netplay_sequence = 0;
+  netplay_status = "Joining; waiting for host state";
+  return true;
+}
+
+void DriveSession::netplay_disconnect() {
+  netplay_transport.close();
+  netplay_states.clear();
+  netplay_session = 0;
+  netplay_peer = 0;
+  netplay_next_send_us = 0;
+  netplay_status = "Offline";
+}
+
+void DriveSession::netplay_update() {
+  if (!netplay_session || app.race || app.campaign.ftc_active() || host.room_world != HubRoom::kNone) return;
+  using Clock = std::chrono::steady_clock;
+  const uint64_t now = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count());
+  drive::netplay::VehicleState received{};
+  if (netplay_transport.receive(received)) netplay_states.push(received, now);
+  if (!netplay_next_send_us || now >= netplay_next_send_us) {
+    const auto p = vehicle.position();
+    const auto f = drive::rotate(vehicle.orientation(), {0, 0, 1});
+    drive::netplay::VehicleState state{};
+    state.session = netplay_session;
+    state.peer = netplay_peer;
+    state.sequence = ++netplay_sequence;
+    state.car_key = uint32_t(info.id);
+    state.x = float(p.x); state.y = float(p.y); state.z = float(p.z);
+    state.heading = std::atan2(float(f.x), float(f.z));
+    state.speed_mps = float(vehicle.speed());
+    netplay_transport.send(state);
+    netplay_next_send_us = now + 50000;  // 20 Hz snapshots, non-blocking UDP.
+  }
+  if (netplay_states.fresh(now)) {
+    netplay_status = netplay_transport.connected() ? "Connected; remote car synchronized" : "Receiving remote car";
+    if (auto sample = netplay_states.sample(now > 100000 ? now - 100000 : 0)) netplay_remote = *sample;
+  } else if (netplay_transport.connected()) {
+    netplay_status = "Peer timed out; reconnect from this screen";
+  }
+}
 
 void DriveSession::init_session() {
       // R3-CAM-18: Boot-time save recovery fallback via drive::load_save_with_recovery()

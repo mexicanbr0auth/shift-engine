@@ -999,6 +999,20 @@ void DriveSession::set_hud(int win_w, int win_h, const std::string& banner, cons
           const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
           menu->note_shown(now);
           carview::fill_pause_screen(*menu, now, pause_screen);
+          if (menu->screen == PauseMenu::Screen::kMultiplayer) {
+            pause_screen.network_selection = netplay_menu_selection;
+            pause_screen.network_lines = {
+              std::string(netplay_menu_selection == 0 ? "> " : "  ") + "Host ZeroTier session",
+              std::string(netplay_menu_selection == 1 ? "> " : "  ") + "Host address: " + (netplay_local_address.empty() ? "not found (check ZeroTier app)" : netplay_local_address),
+              std::string(netplay_menu_selection == 2 ? "> " : "  ") + "Join IPv4: " + (netplay_address.empty() ? "(tap/type address)" : netplay_address),
+              std::string(netplay_menu_selection == 3 ? "> " : "  ") + "Session code: " + (netplay_code.empty() ? "(enter 16 hex digits)" : netplay_code),
+              std::string(netplay_menu_selection == 4 ? "> " : "  ") + "Join session",
+              std::string(netplay_menu_selection == 5 ? "> " : "  ") + "Disconnect",
+              "Status: " + netplay_status,
+              "Both players must be in Colorado free roam on the same ZeroTier network.",
+              "State sync only: no shared collisions, races, or progression."
+            };
+          }
           pause_screen.rally_champion = app.rally_catalog.loaded && app.rally_catalog.champion_unlocked(app.saved);
           if (menu->screen == PauseMenu::Screen::kSponsorChallenges && app.have_skills_data) {
             pause_sponsors = sponsor_rows();

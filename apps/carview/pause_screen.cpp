@@ -519,6 +519,7 @@ StringRef pause_row_text(PauseMenu::Action a, bool in_race) {
     case Action::kPhotoMode: return {"PauseMenu", "IDS_Photo", 0, "PHOTO MODE"};
     case Action::kMessageCentre: return {"PauseMenu", "IDS_MessageCentre", 0, "MESSAGE CENTER"};
     case Action::kSponsorChallenges: return {"PauseMenu", "IDS_SponsorChallenge", 0, "SPONSOR CHALLENGES"};
+    case Action::kMultiplayer: return {{}, {}, 0, "ONLINE FREEROAM", true};
     case Action::kCareer: return {"PauseMenu", "IDS_MyProfile", 0, "MY PROFILE"};
     case Action::kQuitToTitle: return {"PauseMenu", "IDS_Quit", 0, "QUIT"};
     case Action::kRestartRace: return {"PauseMenu", "IDS_Restart", 0, "RESTART"};
@@ -615,6 +616,25 @@ bool draw_pause_screen(ui::List& l, const DriveHud& st, const PauseScreenHud& ps
       if (!SceneScreen(kSponsorScene).ok()) return false;
       draw_sponsors(l, st, ps, w, h);
       return true;
+    case Screen::kMultiplayer: {
+      l.fullscreen_backdrop(0, 0, w, h, ui::rgba(0, 0, 0, 165));
+      const float cx = w * 0.5f, top = h * 0.20f;
+      const float panel_w = std::min(w * 0.82f, 820.0f), panel_h = std::min(h * 0.62f, 500.0f);
+      l.shadow(cx-panel_w*0.5f, top, cx+panel_w*0.5f, top+panel_h, ui::rgba(0,0,0,220), 18.0f, 20.0f);
+      l.rect(cx-panel_w*0.5f, top, cx+panel_w*0.5f, top+panel_h, ui::rgba(8,10,20,235), 18.0f);
+      l.frame(cx-panel_w*0.5f, top, cx+panel_w*0.5f, top+panel_h, ui::rgba(0,217,255,180), 2.0f, 18.0f);
+      const float scale = std::clamp(h/720.0f, 0.8f, 1.5f);
+      l.text(cx, top+28*scale, "ONLINE FREEROAM", ui4::style(ui::Font::kD, 23*scale, ui4::kWhite, ui::Align::kCenter));
+      float y = top+78*scale;
+      for (size_t i=0; i<ps.network_lines.size(); ++i, y+=35*scale) {
+        const bool selected = int(i)==ps.network_selection;
+        if (selected) l.rect(cx-panel_w*0.43f, y-5*scale, cx+panel_w*0.43f, y+27*scale, ui::rgba(30,70,100,170), 7*scale);
+        l.text(cx-panel_w*0.39f, y, ps.network_lines[i], ui4::style(ui::Font::kD, 15*scale, selected ? ui::rgba(0,217,255) : ui4::kWhite, ui::Align::kLeft));
+        if (i < 6) l.add_hit(cx-panel_w*0.43f, y-6*scale, cx+panel_w*0.43f, y+29*scale, ui::kHitRow, int(i));
+      }
+      ui4::button_bar(l, {{"A", "SELECT / EDIT"}, {"B", "BACK"}}, w, h);
+      return true;
+    }
     case Screen::kList:
       if (!SceneScreen(kPauseScene).ok()) return false;
       draw_list(l, st, ps, w, h);

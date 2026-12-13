@@ -935,6 +935,8 @@ std::vector<SponsorChallengeRow> DriveSession::sponsor_rows() {
 }
 
 bool DriveSession::pause_back() {
+          if (netplay_text_input && app.window) SDL_StopTextInput(app.window);
+          netplay_text_input = false;
           const bool stays = menu.back();
           app.audio_host.trigger_ui(stays ? audio::UiCue::kCancel : audio::UiCue::kUnPause);
           return stays;
@@ -1262,6 +1264,10 @@ void DriveSession::choose() {
           // PauseMenu IDS_QuitRace_Desc_SinglePlayer / _Career).
           if (act == PauseMenu::kQuitToTitle || (act == PauseMenu::kQuitRace && app.race)) {
             menu.open_confirm(act);
+            return;
+          }
+          if (act == PauseMenu::kMultiplayer) {
+            menu.open_screen(PauseMenu::Screen::kMultiplayer);
             return;
           }
           if (act == PauseMenu::kSponsorChallenges) {
