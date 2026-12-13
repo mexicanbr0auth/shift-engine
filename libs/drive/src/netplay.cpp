@@ -18,4 +18,71 @@ bool valid(const VehicleState&s){constexpr float lim=10000000.0f;return s.sessio
 }
 bool encode(const VehicleState&s,std::array<uint8_t,kPacketBytes>&o){if(!valid(s))return false;o.fill(0);put32(o.data(),kMagic);put16(o.data()+4,kProtocolVersion);put16(o.data()+6,kPacketBytes);put64(o.data()+8,s.session);put32(o.data()+16,s.peer);put32(o.data()+20,s.sequence);put32(o.data()+24,s.car_key);putf(o.data()+28,s.x);putf(o.data()+32,s.y);putf(o.data()+36,s.z);putf(o.data()+40,s.heading);putf(o.data()+44,s.speed_mps);put32(o.data()+kCrcOffset,crc32(o.data(),kCrcOffset));return true;}
 bool decode(const uint8_t*d,size_t n,VehicleState&o){if(!d||n!=kPacketBytes||get32(d)!=kMagic||get16(d+4)!=kProtocolVersion||get16(d+6)!=kPacketBytes||get32(d+kCrcOffset)!=crc32(d,kCrcOffset))return false;VehicleState s;s.session=get64(d+8);s.peer=get32(d+16);s.sequence=get32(d+20);s.car_key=get32(d+24);s.x=getf(d+28);s.y=getf(d+32);s.z=getf(d+36);s.heading=getf(d+40);s.speed_mps=getf(d+44);if(!valid(s))return false;o=s;return true;}
+
+bool VehicleStateBuffer::push(const VehicleState& state, uint64_t received_at_us) {
+  if (!valid(state)) return false;
+  if (size_ != 0) {
+    const size_t newest_index = (begin_ + size_ - 1u) % kCapacity;
+    Sample& newest = samples_[newest_index];
+    if (state.session != newest.state.session || state.peer != newest.state.peer) return false;
+    const uint32_t sequence_delta = state.sequence - newest.state.sequence;
+    if (sequence_delta == 0u || sequence_delta >= 0x80000000u) return false;
+    if (received_at_us < newest.received_at_us) return false;
+    if (received_at_us == newest.received_at_us) {
+      newest.state = state;
+      return true;
+    }
+  }
+  size_t index;
+  if (size_ < kCapacity) {
+    index = (begin_ + size_) % kCapacity;
+    ++size_;
+  } else {
+    index = begin_;
+    begin_ = (begin_ + 1u) % kCapacity;
+  }
+  samples_[index] = {state, received_at_us};
+  return true;
+}
+
+bool VehicleStateBuffer::sample(uint64_t target_time_us, VehicleState& out) const {
+  if (size_ == 0) return false;
+  const Sample& first = samples_[begin_];
+  if (target_time_us <= first.received_at_us) {
+    out = first.state;
+    return true;
+  }
+  for (size_t i = 1; i < size_; ++i) {
+    const Sample& a = samples_[(begin_ + i - 1u) % kCapacity];
+    const Sample& b = samples_[(begin_ + i) % kCapacity];
+    if (target_time_us > b.received_at_us) continue;
+    const uint64_t span = b.received_at_us - a.received_at_us;
+    const float t = span == 0 ? 1.0f : static_cast<float>(target_time_us - a.received_at_us) /
+                                              static_cast<float>(span);
+    out = a.state;
+    out.sequence = b.state.sequence;
+    out.car_key = t < 1.0f ? a.state.car_key : b.state.car_key;
+    out.x += (b.state.x - a.state.x) * t;
+    out.y += (b.state.y - a.state.y) * t;
+    out.z += (b.state.z - a.state.z) * t;
+    constexpr float kTau = 6.2831853071795864769f;
+    const float heading_delta = std::remainder(b.state.heading - a.state.heading, kTau);
+    out.heading = a.state.heading + heading_delta * t;
+    out.speed_mps += (b.state.speed_mps - a.state.speed_mps) * t;
+    return true;
+  }
+  out = samples_[(begin_ + size_ - 1u) % kCapacity].state;
+  return true;
+}
+
+bool VehicleStateBuffer::fresh(uint64_t now_us, uint64_t timeout_us) const {
+  if (size_ == 0) return false;
+  const uint64_t newest_time = samples_[(begin_ + size_ - 1u) % kCapacity].received_at_us;
+  return now_us >= newest_time && now_us - newest_time <= timeout_us;
+}
+
+void VehicleStateBuffer::clear() {
+  begin_ = 0;
+  size_ = 0;
+}
 }

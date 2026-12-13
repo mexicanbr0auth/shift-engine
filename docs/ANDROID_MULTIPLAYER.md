@@ -28,9 +28,15 @@ sequence numbers, with wrap-safe comparison. The receiver drains at most 16
 datagrams per poll so malformed traffic cannot monopolize a frame. Unit tests
 cover codec validation and local UDP exchange.
 
-The transport is not yet connected to the in-game Multiplayer menu, vehicle
-simulation, or remote-car rendering. Do not use this prototype as a claim that
-two phones can already race. The next integration step is remote guest-car
-interpolation in free roam, then an in-game host/join flow.
+`VehicleStateBuffer` is a fixed-capacity (32 sample) interpolation buffer with
+wrap-safe sequence checks, shortest-arc heading interpolation, and a freshness
+timeout query. It avoids per-packet heap allocations and is intended to feed a
+remote guest-car transform at a small render delay.
+
+The transport and interpolation buffer are not yet connected to the in-game
+Multiplayer menu, vehicle simulation, or remote-car rendering. Do not use this
+prototype as a claim that two phones can already play together. The next step is
+to connect host/join controls and the state buffer to the free-roam session, then
+spawn and draw the remote guest car.
 Race authority, collisions, shared progression, reconnects, and anti-cheat are
 out of scope for the first playable prototype.

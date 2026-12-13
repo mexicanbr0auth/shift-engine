@@ -19,6 +19,20 @@ int main(){
   bytes[32]^=1; check(!drive::netplay::decode(bytes.data(),bytes.size(),out),"reject corrupt packet");
   in.x=std::numeric_limits<float>::quiet_NaN(); check(!drive::netplay::encode(in,bytes),"reject NaN state");
   in.x=0;in.speed_mps=300;check(!drive::netplay::encode(in,bytes),"reject impossible speed");
+  // A small render-delay buffer interpolates motion and takes the short route across +/-pi.
+  {
+    drive::netplay::VehicleStateBuffer buffer;
+    drive::netplay::VehicleState a{0xCAFE,11,1,7,0,0,0,3.10f,10}, b=a, sampled{};
+    b.sequence=2; b.x=10; b.heading=-3.10f; b.speed_mps=20;
+    check(buffer.push(a,1000000)&&buffer.push(b,1100000),"buffer accepts ordered states");
+    check(buffer.sample(1050000,sampled),"sample interpolated state");
+    check(std::fabs(sampled.x-5.0f)<1e-5f&&std::fabs(sampled.speed_mps-15.0f)<1e-5f,
+          "interpolate position and speed");
+    check(std::fabs(std::fabs(sampled.heading)-3.14159265f)<0.01f,"interpolate heading over short arc");
+    check(!buffer.push(b,1200000),"buffer rejects duplicate sequence");
+    check(buffer.fresh(1200000)&&!buffer.fresh(2200001),"buffer reports stale peer state");
+    buffer.clear(); check(buffer.size()==0&&!buffer.sample(2000000,sampled),"clear interpolation buffer");
+  }
   // Two non-blocking localhost peers exercise endpoint pinning and state exchange.
   {
     using namespace std::chrono;
