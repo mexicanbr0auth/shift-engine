@@ -47,3 +47,12 @@ Repita com `midnight_lights`, `cockpit_mirrors`, `race_pack`, `autoshow_studio`,
 
 - Relatório fornecido pelo usuário: `multiDrawIndirect=false`, `drawIndirectCount=false`, `maxDrawIndirectCount=1`. Assim, apesar de descriptor indexing/runtime array/nonuniform suportados e limites de descriptors amplos, o gate atual do `WorldGpu` corretamente seleciona `direct` nesta GPU. `shaderSampledImageArrayNonUniformIndexingNative=false` não é a causa.
 - Adicionado culling espacial por células conservadoras no caminho direto do FH1: evita repetir os quatro testes de frustum em cada draw quando a célula inteira está fora da tela. Não altera os testes individuais das células visíveis. APK e teste visual ainda pendentes; nenhum ganho de FPS foi medido.
+
+
+## FH2 no Galaxy A07 / Mali-G57 MC2 r54p1 (13-12-2026)
+
+- Relato do usuário: controles do HUD funcionam, mas menu sem toque, jogo percebido a cerca de 3 FPS, contador parado em 20 FPS/50 ms, texturas faltando/degradadas e áudio irregular.
+- Monitoramento Android confirmou driver Mali-G57 MC2 r54p1 e vários uploads de mundo sem falha (por exemplo, 869/869 e 811/811). Nenhum upload perdido foi registrado; isso não verifica a imagem final dos materiais. A captura visual coletada foi no menu/hub, não numa corrida estável.
+- `dumpsys meminfo` durante essa sessão: total PSS 2,700,212 KiB e categoria Graphics 2,154,288 KiB. Os valores são de uma amostra no menu e podem variar; são uma indicação de pressão de memória, não uma medição de FPS.
+- Correções em andamento nesta revisão: aplicar TextureCap aos mips do mundo FH2, preset Mali Balanced mais leve, conversão de toque para menus, batch espacial maior em Mali e telemetria de frame real.
+- Build Android desta revisão, frame time/fps da corrida, qualidade visual, estabilidade e áudio: pendentes; ainda não declarar ganho. Repetir captura durante 30 s na mesma corrida após instalar o APK novo.

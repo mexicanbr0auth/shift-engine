@@ -4089,6 +4089,46 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
     std::fprintf(stderr, "carview(%s): GPU Renderer init failed: %s\n", game_id.c_str(), err.c_str());
     return 1;
   }
+  const bool mali_native_gpu = renderer.device_info().vendor_id == 0x13B5u;
+  if (mali_native_gpu && (is_fh2 || is_fm3 || is_fm4)) {
+    auto optimized = renderer.graphics_settings();
+    bool changed = false;
+    if (!cfg.cli_ssao_explicit && optimized.ssao != modern::SsaoQuality::kOff) {
+      optimized.ssao = modern::SsaoQuality::kOff;
+      changed = true;
+    }
+    if (!cfg.cli_sscs_explicit && optimized.contact_shadows != modern::ContactShadows::kOff) {
+      optimized.contact_shadows = modern::ContactShadows::kOff;
+      changed = true;
+    }
+    if (!cfg.cli_drs_explicit && !optimized.dynamic_resolution) {
+      optimized.dynamic_resolution = true;
+      changed = true;
+    }
+    if (!cfg.cli_scale_explicit && optimized.render_height == 0u && optimized.scale == 0) {
+      optimized.render_height = 540u;
+      changed = true;
+    }
+    if (changed) renderer.set_graphics_settings(optimized);
+    if (lower_ascii(cfg.shadows_flag) != "off" && lower_ascii(cfg.shadows_flag) != "high") {
+      ShadowSettings mobile_shadows = ropts.shadow;
+      mobile_shadows.size = 1024;
+      mobile_shadows.cascades = 2;
+      mobile_shadows.taps = 1;
+      std::string shadow_error;
+      if (!renderer.reconfigure_shadows(mobile_shadows, shadow_error)) {
+        std::fprintf(stderr, "[MaliCompat] shadow fallback failed: %s\n", shadow_error.c_str());
+      }
+    }
+    std::fprintf(stderr,
+                 "[MaliCompat] mobile defaults: scene=%ux%u ssao=%s contact_shadows=%s drs=%d shadow=%ux%u\n",
+                 renderer.render_width(), renderer.render_height(),
+                 ssao_quality_label(renderer.graphics_settings().ssao),
+                 modern::contact_shadows_name(renderer.graphics_settings().contact_shadows),
+                 renderer.graphics_settings().dynamic_resolution ? 1 : 0,
+                 ((lower_ascii(cfg.shadows_flag) != "off" && lower_ascii(cfg.shadows_flag) != "high") ? 1024u : ropts.shadow.size),
+                 ((lower_ascii(cfg.shadows_flag) != "off" && lower_ascii(cfg.shadows_flag) != "high") ? 2u : ropts.shadow.cascades));
+  }
   if (cfg.display_brightness_explicit) {
     renderer.set_display_brightness_offset(Renderer::brightness_offset_for(cfg.display_brightness));
   }
@@ -8833,9 +8873,10 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
     uint32_t frames = 0;
     uint32_t photo_seq = 0;
     const bool mali_auto_drs = renderer.device_info().vendor_id == 0x13B5u &&
-                              cfg.cli_graphics.dynamic_resolution;
+                              renderer.graphics_settings().dynamic_resolution;
+    const bool mali_frame_diagnostics = renderer.device_info().vendor_id == 0x13B5u;
+    if (mali_frame_diagnostics) renderer.set_gpu_frame_timing(true);
     if (mali_auto_drs && cfg.cli_graphics.scale >= 0) {
-      renderer.set_gpu_frame_timing(true);
       std::fprintf(stderr, "[MaliCompat] FH2 adaptive resolution enabled (GPU timing, floor=65%%)\n");
     }
     double drs_ema_gpu_ms = 0.0;
@@ -8843,8 +8884,14 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
     uint32_t drs_last_update = 0;
     int prev_gear = vehicles[0]->gear();
     auto prev_clock = std::chrono::steady_clock::now();
+    auto perf_window_start = prev_clock;
+    uint32_t perf_window_frames = 0;
+    double perf_window_cpu_ms = 0.0;
     double sim_accum = 0.0;
     float elapsed_sec = 0.0f;
+    bool menu_touch_active = false;
+    int64_t menu_touch_id = -1;
+    int64_t menu_finger_id = -1;
     auto try_fh2_map_fast_travel = [&]() {
       if (!is_fh2) return;
       const auto& ms = ui4_host.fh2_map_state();
@@ -8908,6 +8955,7 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
     };
 
     while (running) {
+      const auto perf_frame_start = std::chrono::steady_clock::now();
       MultiGameControlActions actions{};
       SDL_Event ev;
       while (SDL_PollEvent(&ev)) {
@@ -8915,6 +8963,7 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
         if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
           renderer.set_window_focused(false);
           touch_controls.clear_fingers();
+          menu_touch_active = false;
         }
         if (is_fh2 && (ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_MOTION ||
                        ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED) &&
@@ -8935,6 +8984,73 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
                                          double(elapsed_sec));
           continue;
         }
+        const bool fh2_touch_event = is_fh2 && !showroom_mode && !photo_mode.active() &&
+                                     (ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_MOTION ||
+                                      ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED);
+        if (fh2_touch_event && !(ui4_host.active_screen() == MultiGameUiScreen::kHud &&
+                                 !game_shell.is_open())) {
+          int win_w = int(fb_w), win_h = int(fb_h);
+          if (win) SDL_GetWindowSize(win, &win_w, &win_h);
+          win_w = std::max(1, win_w);
+          win_h = std::max(1, win_h);
+          const int64_t touch_id = int64_t(ev.tfinger.touchID);
+          const int64_t finger_id = int64_t(ev.tfinger.fingerID);
+          const auto point = touch_norm_to_coords(ev.tfinger.x, ev.tfinger.y, win_w, win_h);
+          const bool pointer_matches = menu_touch_active && touch_id == menu_touch_id && finger_id == menu_finger_id;
+          if (ev.type == SDL_EVENT_FINGER_DOWN && !menu_touch_active) {
+            menu_touch_active = true;
+            menu_touch_id = touch_id;
+            menu_finger_id = finger_id;
+            if (!game_shell.is_open() && ui4_host.active_screen() == MultiGameUiScreen::kTitle) {
+              ui4_host.set_screen(MultiGameUiScreen::kHud);
+              menu_touch_active = false;
+              continue;
+            }
+            if (!game_shell.is_open() && ui4_host.active_screen() == MultiGameUiScreen::kPause) {
+              ui4_host.set_screen(MultiGameUiScreen::kHud);
+              menu_touch_active = false;
+              continue;
+            }
+            SDL_Event mouse{};
+            mouse.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+            mouse.button.timestamp = ev.tfinger.timestamp;
+            mouse.button.windowID = ev.tfinger.windowID;
+            mouse.button.which = 0;
+            mouse.button.button = SDL_BUTTON_LEFT;
+            mouse.button.down = true;
+            mouse.button.clicks = 1;
+            mouse.button.x = point.x;
+            mouse.button.y = point.y;
+            ev = mouse;
+          } else if (ev.type == SDL_EVENT_FINGER_MOTION && pointer_matches) {
+            SDL_Event mouse{};
+            mouse.type = SDL_EVENT_MOUSE_MOTION;
+            mouse.motion.timestamp = ev.tfinger.timestamp;
+            mouse.motion.windowID = ev.tfinger.windowID;
+            mouse.motion.which = 0;
+            mouse.motion.state = SDL_BUTTON_LMASK;
+            mouse.motion.x = point.x;
+            mouse.motion.y = point.y;
+            mouse.motion.xrel = ev.tfinger.dx * float(win_w);
+            mouse.motion.yrel = ev.tfinger.dy * float(win_h);
+            ev = mouse;
+          } else if ((ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED) && pointer_matches) {
+            SDL_Event mouse{};
+            mouse.type = SDL_EVENT_MOUSE_BUTTON_UP;
+            mouse.button.timestamp = ev.tfinger.timestamp;
+            mouse.button.windowID = ev.tfinger.windowID;
+            mouse.button.which = 0;
+            mouse.button.button = SDL_BUTTON_LEFT;
+            mouse.button.down = false;
+            mouse.button.clicks = 1;
+            mouse.button.x = point.x;
+            mouse.button.y = point.y;
+            menu_touch_active = false;
+            ev = mouse;
+          } else {
+            continue;
+          }
+        }
         if (!game_shell.is_open() && ui4_host.active_screen() == MultiGameUiScreen::kTitle) {
           const bool dismiss_key =
               (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat &&
@@ -8942,7 +9058,8 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
           const bool dismiss_pad =
               (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
                (ev.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH || ev.gbutton.button == SDL_GAMEPAD_BUTTON_START));
-          if (dismiss_key || dismiss_pad) {
+          const bool dismiss_touch = ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT;
+          if (dismiss_key || dismiss_pad || dismiss_touch) {
             ui4_host.set_screen(MultiGameUiScreen::kHud);
             std::printf("[%s] ui4-screen -> %s (%s)\n", badge.c_str(),
                         multi_game_ui_screen_name(ui4_host.active_screen()),
@@ -9564,6 +9681,24 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
         break;
       }
       ++frames;
+      if (mali_frame_diagnostics) {
+        const auto perf_now = std::chrono::steady_clock::now();
+        perf_window_cpu_ms += std::chrono::duration<double, std::milli>(perf_now - perf_frame_start).count();
+        ++perf_window_frames;
+        const double window_s = std::chrono::duration<double>(perf_now - perf_window_start).count();
+        if (window_s >= 2.0) {
+          const double actual_fps = double(perf_window_frames) / window_s;
+          const double cpu_ms = perf_window_cpu_ms / double(std::max(1u, perf_window_frames));
+          const double gpu_ms = renderer.gpu_frame_ms();
+          std::fprintf(stderr,
+                       "[MaliCompat] FH2 runtime fps=%.1f frame_cpu=%.1fms gpu=%.1fms scene=%ux%u chunks=%zu\n",
+                       actual_fps, cpu_ms, gpu_ms, renderer.render_width(), renderer.render_height(),
+                       gpu_host.world_chunk_count());
+          perf_window_start = perf_now;
+          perf_window_frames = 0;
+          perf_window_cpu_ms = 0.0;
+        }
+      }
       if (mali_auto_drs && cfg.cli_graphics.scale >= 0 && frames > 12) {
         const double gpu_ms = renderer.gpu_frame_ms();
         if (std::isfinite(gpu_ms) && gpu_ms > 0.05 && gpu_ms < 250.0) {

@@ -39,3 +39,10 @@ O caminho direto também reutiliza, dentro de cada passe, a distância ao AABB j
 Em GPUs ARM (`vendorID=0x13B5`), o app tenta usar o culling GPU-driven existente, após consultar e exigir cada feature Vulkan. Se o driver não cumprir os requisitos, usa o renderer direto automaticamente. Use `SHIFT_GPU_WORLD=0` apenas para comparar com o caminho direto.
 
 Neste SM-A075M/r54p1, `multiDrawIndirect` e `drawIndirectCount` são falsos, então o caminho GPU-driven permanece desligado. O renderer usa culling espacial conservador no caminho direto; não habilite `SHIFT_GPU_WORLD=1` nesse dispositivo, pois o driver não oferece multi-draw indirect.
+
+
+## FH2 e memória no Mali
+
+O limite de textura do preset agora é aplicado ao mundo FH2 usando os mips existentes: não reamostra os assets nem altera o formato/canais; a imagem parte do primeiro mip que cabe no limite. `Mali Balanced` usa 1024 px e 540p com DRS, reduz SSAO/contact shadows e usa sombras 1024/duas cascatas quando a seleção não exige alta qualidade. Opções gráficas explicitamente fornecidas continuam prevalecendo. Aumentar o tamanho de célula para 512 m reduz o volume de comandos de draw; o custo de culling e o resultado no aparelho precisam ser medidos.
+
+Menus FH2 convertem toque em clique SDL, enquanto o HUD de direção mantém seu caminho multitouch. Logs `MaliCompat` reportam FPS real em janelas de dois segundos, CPU/GPU frame time, resolução interna, chunks e memória estimada das imagens de mundo.

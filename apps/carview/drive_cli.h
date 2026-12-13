@@ -137,6 +137,7 @@ struct DriveConfig {
   modern::GraphicsSettings cli_graphics;
   bool cli_ssao_explicit = false;
   bool cli_sscs_explicit = false;
+  bool cli_drs_explicit = false;
   bool cli_hextile_explicit = false;
   bool cli_velblur_explicit = false;
   bool cli_pcss_explicit = false;
