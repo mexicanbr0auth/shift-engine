@@ -32,6 +32,8 @@ Repita com `midnight_lights`, `cockpit_mirrors`, `race_pack`, `autoshow_studio`,
 
 ## DRS automático para Mali no FH1
 
+- Otimização adicional do caminho CPU direto: distâncias mínimas/máximas ao AABB são calculadas uma vez e reutilizadas durante LOD, ordenação e escolha de pipeline. A compilação ARM64 deve confirmar a integração; não há ainda medição de FPS ou tempo de CPU após essa mudança.
+
 - Alterado o renderer para reconhecer ARM por vendorID `0x13B5`, inclusive quando o driver informa `driverID=0`/nome genérico. Em Android, ativa DRS sem substituir o preset salvo; janela de 12 quadros, resposta mais forte sob sobrecarga e piso de 65%. `SHIFT_DRS=0` desativa para diagnóstico.
 - Os números antigos do overlay (31 FPS/32,94 ms na escala cheia e 57–68 FPS/14,76–16,33 ms em 75%) são anteriores à mudança e não são resultados desta compilação.
 - A alteração ainda aguarda build Android, instalação e medição controlada no SM-A075M. `adb devices -l` não encontrou aparelho conectado nesta sessão.

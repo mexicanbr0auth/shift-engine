@@ -1689,7 +1689,14 @@ class Showroom {
     std::vector<uint32_t> opaque;
     std::vector<uint32_t> blended;
   };
+  struct WorldCpuDistanceCache {
+    float min_distance2 = 0.0f;
+    float max_distance2 = 0.0f;
+    uint32_t stamp = 0;
+  };
   std::vector<WorldCpuCullCell> world_cpu_cull_cells_;
+  std::vector<WorldCpuDistanceCache> world_cpu_distance_cache_;
+  uint32_t world_cpu_distance_stamp_ = 0;
   std::vector<uint32_t> world_cpu_always_opaque_indices_;
   std::vector<uint32_t> world_cpu_always_blended_indices_;
   std::vector<uint32_t> world_cpu_opaque_indices_;

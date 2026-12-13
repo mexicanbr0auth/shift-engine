@@ -1635,6 +1635,32 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
     auto outside = [&](const WorldGeometry::Draw& d) { return outside_bounds(d.box_min, d.box_max); };
     int bias = -1;  // the depth bias set: -1 none yet, else the decal flag
     const auto eye = eye_in_scenery(transform);
+    // Distance is reused by LOD rejection, front-to-back sorting, and light-pipeline selection.
+    // Keep a stamped scratch cache so repeated queries in this command recording do not redo the
+    // same AABB math, without clearing or allocating an array every frame.
+    if (world_cpu_distance_cache_.size() < draws.size()) world_cpu_distance_cache_.resize(draws.size());
+    if (++world_cpu_distance_stamp_ == 0u) {
+      for (auto& entry : world_cpu_distance_cache_) entry.stamp = 0u;
+      world_cpu_distance_stamp_ = 1u;
+    }
+    const uint32_t distance_stamp = world_cpu_distance_stamp_;
+    auto distance2_bounds = [&](uint32_t di) {
+      auto& cached = world_cpu_distance_cache_[di];
+      if (cached.stamp != distance_stamp) {
+        const auto& d = draws[di];
+        cached.min_distance2 = 0.0f;
+        cached.max_distance2 = 0.0f;
+        for (int k = 0; k < 3; ++k) {
+          const float e = eye[size_t(k)];
+          const float q_min = std::max({d.box_min[k] - e, 0.0f, e - d.box_max[k]});
+          const float q_max = std::max(std::fabs(e - d.box_min[k]), std::fabs(e - d.box_max[k]));
+          cached.min_distance2 += q_min * q_min;
+          cached.max_distance2 += q_max * q_max;
+        }
+        cached.stamp = distance_stamp;
+      }
+      return std::pair<float, float>{cached.min_distance2, cached.max_distance2};
+    };
     // Bucket visible pass_mode==1 draws so ALL discard-free solid opaque terrain/roads/buildings
     // render FIRST (keeping Adreno Hardware LRZ active and eliminating pipeline thrashing),
     // followed by dithered LOD opaque props, followed by alpha-cutout vegetation/fences.
@@ -1714,15 +1740,9 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
       float dmax2 = -1.0f;
       auto ensure_dist2 = [&]() {
         if (dmin2 >= 0.0f) return;
-        dmin2 = 0.0f;
-        dmax2 = 0.0f;
-        for (int k = 0; k < 3; ++k) {
-          const float e_k = eye[size_t(k)];
-          const float q_min = std::max({d.box_min[k] - e_k, 0.0f, e_k - d.box_max[k]});
-          const float q_max = std::max(std::fabs(e_k - d.box_min[k]), std::fabs(e_k - d.box_max[k]));
-          dmin2 += q_min * q_min;
-          dmax2 += q_max * q_max;
-        }
+        const auto distances = distance2_bounds(di);
+        dmin2 = distances.first;
+        dmax2 = distances.second;
       };
       if (d.cull) {
         if ((world_cull_ && outside(d)) || near_lod_beyond(d, eye)) {
@@ -1872,14 +1892,7 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
       for (uint32_t di = 0; di < uint32_t(draws.size()); ++di) process_draw(di);
     }
     const int num_buckets = (pass_mode == 1) ? 3 : 1;
-    auto aabb_dist2 = [&](const WorldGeometry::Draw& d) -> float {
-      float d2 = 0.0f;
-      for (int k = 0; k < 3; ++k) {
-        const float q = std::max({d.box_min[k] - eye[size_t(k)], 0.0f, eye[size_t(k)] - d.box_max[k]});
-        d2 += q * q;
-      }
-      return d2;
-    };
+    auto aabb_dist2 = [&](uint32_t di) -> float { return distance2_bounds(di).first; };
     // Sort opaque buckets front-to-back in fast squared-distance bands (zero sqrt) so hardware
     // LRZ / early-Z rejects occluded hills, buildings, MIDDIST, and UberLOD while preserving
     // descriptor batching and grouping VRS state in bucket 2 (at most 1 VRS switch per pass).
@@ -1908,7 +1921,7 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
             for (uint32_t di : bk) {
               const auto& d = draws[di];
               const uint32_t ring = uint32_t(std::max(0.0f, d.push.params[2]) + 0.5f);
-              const uint32_t band = coarse_band_d2(aabb_dist2(d));
+              const uint32_t band = coarse_band_d2(aabb_dist2(di));
               world_bucket_sort_.push_back({(ring << 16) | band, di});
             }
           } else if (bi == 2) {
@@ -1919,7 +1932,7 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
             for (uint32_t di : bk) {
               const auto& d = draws[di];
               const uint32_t is_bb = ((d.flags_u32 & 32u) != 0u) ? 1u : 0u;
-              const float d2 = aabb_dist2(d);
+              const float d2 = aabb_dist2(di);
 #if defined(__ANDROID__)
               const uint32_t band = is_bb ? (d2 > 220.0f * 220.0f ? 1u : 0u)
                                           : (d2 > 115.0f * 115.0f ? 2u : (d2 > 52.0f * 52.0f ? 1u : 0u));
@@ -1929,7 +1942,7 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
               world_bucket_sort_.push_back({(is_bb << 16) | band, di});
             }
           } else {
-            for (uint32_t di : bk) world_bucket_sort_.push_back({coarse_band_d2(aabb_dist2(draws[di])), di});
+            for (uint32_t di : bk) world_bucket_sort_.push_back({coarse_band_d2(aabb_dist2(di)), di});
           }
           std::sort(world_bucket_sort_.begin(), world_bucket_sort_.end(),
                     [&](const std::pair<uint32_t, uint32_t>& a, const std::pair<uint32_t, uint32_t>& b) {
@@ -2009,7 +2022,7 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
         // hidden headlight beam on and off.
         bool world_day_only = world_frame_day_only;
         if (!world_day_only && !world_in_hub) {
-          const float d2_eye = aabb_dist2(d);
+          const float d2_eye = aabb_dist2(di);
           const float hl_lim = (d.blend == 1)
                                    ? 42.0f
                                    : ((lamp_vectors_.dynamic_lights_2[1] > 0.5f) ? 125.0f : 75.0f);
@@ -2053,10 +2066,10 @@ void Showroom::record_world_textured(VkCommandBuffer cmd, const std::vector<Worl
         }
 #ifdef __ANDROID__
         else if (!swap_dither && d.blend == 0 && needs_dither) {
-          const float dist2 = aabb_dist2(d);
+          const float dist2 = aabb_dist2(di);
           want_vrs = (dist2 > 26.0f * 26.0f) ? 1 : 2;  // dithered opaque LOD props: 2x2 > 26 m, 2x1 closer
         } else if (!swap_dither && d.blend == 1) {
-          const float dist2 = aabb_dist2(d);
+          const float dist2 = aabb_dist2(di);
           if ((draw_fl & 32u) != 0u) {
             // Distant hillside tree billboards (>220 m): horizontal 2x1 VRS (sub-pixel cards).
             want_vrs = (dist2 > 220.0f * 220.0f) ? 2 : 0;
