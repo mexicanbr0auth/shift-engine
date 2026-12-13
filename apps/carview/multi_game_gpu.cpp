@@ -6280,15 +6280,19 @@ bool MultiGameGpuHost::upload_world(const world::IWorldBackend& backend, const w
     constexpr size_t kMaxWorldMatSets = 4096;
 
     std::unordered_map<std::string, VkImageView> image_cache;
+    size_t world_texture_failures = 0;
+    size_t world_texture_attempts = 0;
     auto resolve_world_image = [&](const SlotKey& sk, bool srgb) -> VkImageView {
       if (sk.id == 0u && sk.hint.empty()) return VK_NULL_HANDLE;
       const std::string key = (srgb ? "S|" : "L|") + std::to_string(sk.id) + "|" + sk.hint;
       if (auto it = image_cache.find(key); it != image_cache.end()) {
         return it->second;
       }
+      ++world_texture_attempts;
+      std::string failure;
       if (world_images_.size() < kMaxUniqueWorldTextures) {
         fh1::WorldTexture wtex;
-        if (backend.read_world_texture(sk.id, sk.hint, wtex, nullptr) && !wtex.blocks.levels.empty()) {
+        if (backend.read_world_texture(sk.id, sk.hint, wtex, &failure) && !wtex.blocks.levels.empty()) {
           Renderer::Image img{};
           std::string tex_err;
           if (upload_world_texture_image(wtex, srgb, img, tex_err)) {
@@ -6298,7 +6302,17 @@ bool MultiGameGpuHost::upload_world(const world::IWorldBackend& backend, const w
             ++out_xds_textures_used;
             return view;
           }
+          failure = std::move(tex_err);
+        } else if (failure.empty()) {
+          failure = "decoder returned no mip levels";
         }
+      } else {
+        failure = "world texture limit reached";
+      }
+      ++world_texture_failures;
+      if (r_.device_info().vendor_id == 0x13B5u && world_texture_failures <= 32) {
+        std::fprintf(stderr, "[MaliCompat] world texture unavailable id=%u hint=%s srgb=%d: %s\n", sk.id,
+                     sk.hint.c_str(), srgb ? 1 : 0, failure.c_str());
       }
       image_cache[key] = VK_NULL_HANDLE;
       return VK_NULL_HANDLE;
@@ -6549,6 +6563,11 @@ bool MultiGameGpuHost::upload_world(const world::IWorldBackend& backend, const w
         crowd_spectators_ = nspec;
         out_world_tris += cidx.size() / 3;
       }
+    }
+    if (r_.device_info().vendor_id == 0x13B5u) {
+      std::fprintf(stderr, "[MaliCompat] world upload batches=%zu triangles=%zu texture_attempts=%zu uploaded=%zu misses=%zu\n",
+                   batches.size(), out_world_tris, world_texture_attempts, out_xds_textures_used,
+                   world_texture_failures);
     }
     return true;
   }

@@ -150,6 +150,7 @@ struct TouchDriveOutput {
   double clutch = 0.0;         // 0..1
   bool handbrake = false;
   bool look_back = false;
+  bool rewind = false;
 };
 
 struct TouchActions {
