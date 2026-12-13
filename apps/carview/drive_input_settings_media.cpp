@@ -1024,8 +1024,13 @@ bool DriveSession::handle_settings_and_media_event(const SDL_Event& e) {
                 if (on_rows) menu.move(by);
                 else if (menu.screen == PScreen::kSponsorChallenges && n_sponsors > 0)
                   menu.sponsor_selected = carview::wrap_row(menu.sponsor_selected, by, n_sponsors);
-                else if (on_network) netplay_menu_selection = std::clamp(netplay_menu_selection + by, 0, 5);
-                else return;
+                else if (on_network) {
+                  netplay_menu_selection = std::clamp(netplay_menu_selection + by, 0, 5);
+                  if (netplay_text_input && netplay_menu_selection != 2 && netplay_menu_selection != 3) {
+                    if (app.window) SDL_StopTextInput(app.window);
+                    netplay_text_input = false;
+                  }
+                } else return;
                 app.audio_host.trigger_ui(audio::UiCue::kVscroll);
               };
               auto accept = [&]() {
@@ -1033,6 +1038,10 @@ bool DriveSession::handle_settings_and_media_event(const SDL_Event& e) {
                 // NO NETWORK ACCESS popup.
                 if (on_network) {
                   app.audio_host.trigger_ui(audio::UiCue::kAccept);
+                  if (netplay_text_input && netplay_menu_selection != 2 && netplay_menu_selection != 3) {
+                    if (app.window) SDL_StopTextInput(app.window);
+                    netplay_text_input = false;
+                  }
                   std::string err;
                   if (netplay_menu_selection == 0) netplay_host(&err);
                   else if (netplay_menu_selection == 2 || netplay_menu_selection == 3) {
@@ -1118,6 +1127,10 @@ bool DriveSession::handle_settings_and_media_event(const SDL_Event& e) {
                     app.audio_host.trigger_ui(audio::UiCue::kVscroll);
                   } else if (on_network && hz.index < 6 && netplay_menu_selection != hz.index) {
                     netplay_menu_selection = hz.index;
+                    if (netplay_text_input && netplay_menu_selection != 2 && netplay_menu_selection != 3) {
+                      if (app.window) SDL_StopTextInput(app.window);
+                      netplay_text_input = false;
+                    }
                     app.audio_host.trigger_ui(audio::UiCue::kVscroll);
                   }
                 }
