@@ -31,3 +31,7 @@ A aba Settings mostra um probe sob demanda do loader Vulkan do sistema Android: 
 ## Resolução adaptativa automática em Mali
 
 O código do renderer ativa o DRS para `vendorID=0x13B5` no Android sem mudar o preset escolhido. Sobrecarga usa janela curta e passos maiores até 65% de escala; quando há margem, a escala retorna em passos pequenos. `SHIFT_DRS=0` desativa o ajuste durante diagnóstico. O efeito em FPS e frametime precisa de medição no aparelho, e a escala reduzida pode diminuir nitidez em cenas pesadas.
+
+## Culling do mundo
+
+Em GPUs ARM (`vendorID=0x13B5`), o app tenta usar o culling GPU-driven existente, após consultar e exigir cada feature Vulkan. Se o driver não cumprir os requisitos, usa o renderer direto automaticamente. Use `SHIFT_GPU_WORLD=0` apenas para comparar com o caminho direto.

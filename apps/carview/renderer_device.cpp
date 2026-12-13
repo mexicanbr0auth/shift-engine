@@ -770,15 +770,16 @@ bool Renderer::create_device(std::string& error) {
                o12.descriptorBindingSampledImageUpdateAfterBind, o12.descriptorBindingUpdateUnusedWhilePending,
                di.maxPerStageDescriptorUpdateAfterBindSampledImages);
     }
-    const bool allow_gpu_world = [] {
+    const bool allow_gpu_world = [this] {
       if (const char* e = std::getenv("SHIFT_GPU_WORLD")) return *e != '0';
-#if defined(__ANDROID__) || defined(__APPLE__)
-      // Adreno / Turnip incurs heavy nonuniformEXT waterfall scalarization and per-frame
-      // descriptor overhead in WorldGpu; Apple Silicon MoltenVK lacks VK_KHR_draw_indirect_count
-      // (emulating vkCmdDrawIndexedIndirect via per-slot CPU loops) and its Metal 3 Argument
-      // Buffer UPDATE_AFTER_BIND bindless path + Hi-Z causes wrong textures, broken culling,
-      // and BIF0 GPU page faults. Use the direct indexed world path by default; allow opting
-      // in via SHIFT_GPU_WORLD=1.
+#if defined(__ANDROID__)
+      // GPU-driven culling stays opt-in on Adreno, where nonuniform bindless indexing
+      // regresses, but is enabled on ARM Mali. Feature checks below still gate every
+      // descriptor-indexing and indirect-draw requirement against the real driver.
+      return device_info_.vendor_id == 0x13B5u;
+#elif defined(__APPLE__)
+      // MoltenVK lacks native VK_KHR_draw_indirect_count and its bindless/Hi-Z path
+      // has known correctness and page-fault issues; keep the direct path by default.
       return false;
 #else
       return true;
@@ -802,6 +803,12 @@ bool Renderer::create_device(std::string& error) {
                   o12.descriptorBindingPartiallyBound && o12.descriptorBindingSampledImageUpdateAfterBind &&
                   o12.descriptorBindingUpdateUnusedWhilePending && offered2.features.multiDrawIndirect &&
                   offered2.features.drawIndirectFirstInstance && modern::split_bindless_supported(bl_limits, 4096);
+    if (device_info_.vendor_id == 0x13B5u) {
+      mali_log("world renderer: %s (indirect_count=%d descriptor_indexing=%d runtime_array=%d nonuniform=%d multi_draw=%d)",
+               gpu_driven_ ? "GPU-driven" : "direct", int(draw_indirect_count_), int(o12.descriptorIndexing),
+               int(o12.runtimeDescriptorArray), int(o12.shaderSampledImageArrayNonUniformIndexing),
+               int(offered2.features.multiDrawIndirect));
+    }
     if (!gpu_driven_ && allow_gpu_world) {
       std::fprintf(stderr,
                    "[vulkan] gpu_world disabled: indirect_count=%d desc_idx=%d runtime_arr=%d nonuniform=%d "

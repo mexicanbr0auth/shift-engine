@@ -50,3 +50,7 @@ O usuário relata que o FH2 funciona no free roam e fecha ao iniciar a primeira 
 ## Otimização de fluidez no renderer FH1/Mali
 
 No Android, o renderer identifica dispositivos ARM pelo `vendorID=0x13B5`, inclusive drivers antigos com `driverID=0` ou nome genérico. Neles, a resolução interna adaptativa (DRS) é ativada automaticamente sem trocar nem regravar o preset salvo. O controlador reage em janelas de 12 quadros, reduz mais por decisão sob sobrecarga e permite cair até 65% da resolução-alvo; com folga, sobe gradualmente. `SHIFT_DRS=0` continua disponível para diagnóstico. Essa mudança é motivada pelo overlay anterior do usuário, que mostrou a GPU saturada e melhor tempo de quadro ao renderizar a 75%; ainda não há medição após a mudança.
+
+## Culling GPU-driven em Mali
+
+O caminho `WorldGpu` é agora selecionado automaticamente em Android quando `vendorID=0x13B5`. Ele permanece condicionado às features Vulkan reais de descriptor indexing, multi-draw indirect e draw-indirect-count que o caminho exige; se alguma faltar, o renderer mantém o desenho direto sem habilitar feature falsa. Adreno/Turnip e Apple mantêm o comportamento anterior. `SHIFT_GPU_WORLD=0` força o caminho direto para comparar ou diagnosticar. A seleção e as capacidades são registradas localmente com `MaliCompat`.
