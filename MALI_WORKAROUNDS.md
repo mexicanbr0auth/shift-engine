@@ -46,8 +46,3 @@ Neste SM-A075M/r54p1, `multiDrawIndirect` e `drawIndirectCount` são falsos, ent
 O limite de textura do preset agora é aplicado ao mundo FH2 usando os mips existentes: não reamostra os assets nem altera o formato/canais; a imagem parte do primeiro mip que cabe no limite. `Mali Balanced` usa 1024 px e 540p com DRS, reduz SSAO/contact shadows e usa sombras 1024/duas cascatas quando a seleção não exige alta qualidade. Opções gráficas explicitamente fornecidas continuam prevalecendo. Aumentar o tamanho de célula para 512 m reduz o volume de comandos de draw; o custo de culling e o resultado no aparelho precisam ser medidos.
 
 Menus FH2 convertem toque em clique SDL, enquanto o HUD de direção mantém seu caminho multitouch. Logs `MaliCompat` reportam FPS real em janelas de dois segundos, CPU/GPU frame time, resolução interna, chunks e memória estimada das imagens de mundo.
-
-
-## Android surface lifecycle — r54p1
-
-Um SIGSEGV monitorado ocorreu em `vkCreateAndroidSurfaceKHR` enquanto o loader Android fazia `android::RefBase::incStrong` em um window pointer nulo/inválido durante recriação de superfície. O código agora delega a criação inicial e a recriação à API SDL3 `SDL_Vulkan_CreateSurface`, que é responsável pelo ciclo de vida da `ANativeWindow`. Build e teste de pausa/retorno ainda pendentes; até lá, a causa é provável, não confirmada.

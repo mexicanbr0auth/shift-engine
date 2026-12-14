@@ -21,6 +21,7 @@
 #endif
 #if defined(__ANDROID__)
 #include <android/log.h>
+#include <android/native_window.h>
 #if defined(SHIFT_HAS_ADRENOTOOLS)
 #include <adrenotools/driver.h>
 #endif
@@ -550,7 +551,14 @@ bool Renderer::create_instance(std::string& error) {
   }
 #elif defined(__ANDROID__)
   if (options_.window) {
-    if (!SDL_Vulkan_CreateSurface(options_.window, instance_, nullptr, &surface_)) {
+    auto* native_win = static_cast<ANativeWindow*>(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(options_.window),
+                               SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
+    if (native_win && vkCreateAndroidSurfaceKHR) {
+      VkAndroidSurfaceCreateInfoKHR sci{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
+      sci.window = native_win;
+      VK_TRY(vkCreateAndroidSurfaceKHR(instance_, &sci, nullptr, &surface_), "vkCreateAndroidSurfaceKHR");
+    } else if (!SDL_Vulkan_CreateSurface(options_.window, instance_, nullptr, &surface_)) {
       error = std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError();
       return false;
     }

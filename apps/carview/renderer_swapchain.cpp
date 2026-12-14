@@ -5,6 +5,10 @@
 #include <cstdio>
 #include <cstring>
 
+#if defined(__ANDROID__)
+#include <android/native_window.h>
+#endif
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
@@ -258,7 +262,14 @@ bool Renderer::recreate_surface(std::string& error) {
 #if defined(SHIFT_WEBGPU)
   VK_TRY(shift_wgpu_create_surface(options_.window, &surface_), "shift_wgpu_create_surface");
 #elif defined(__ANDROID__)
-  if (!SDL_Vulkan_CreateSurface(options_.window, instance_, nullptr, &surface_)) {
+  auto* native_win = static_cast<ANativeWindow*>(
+      SDL_GetPointerProperty(SDL_GetWindowProperties(options_.window),
+                             SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
+  if (native_win && vkCreateAndroidSurfaceKHR) {
+    VkAndroidSurfaceCreateInfoKHR sci{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
+    sci.window = native_win;
+    VK_TRY(vkCreateAndroidSurfaceKHR(instance_, &sci, nullptr, &surface_), "vkCreateAndroidSurfaceKHR");
+  } else if (!SDL_Vulkan_CreateSurface(options_.window, instance_, nullptr, &surface_)) {
     error = std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError();
     return false;
   }

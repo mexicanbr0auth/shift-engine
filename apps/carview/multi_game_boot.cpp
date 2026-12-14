@@ -8887,11 +8887,6 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
     auto perf_window_start = prev_clock;
     uint32_t perf_window_frames = 0;
     double perf_window_cpu_ms = 0.0;
-    double perf_window_fence_ms = 0.0;
-    double perf_window_acquire_ms = 0.0;
-    double perf_window_record_ms = 0.0;
-    double perf_window_submit_ms = 0.0;
-    double perf_window_present_ms = 0.0;
     double sim_accum = 0.0;
     float elapsed_sec = 0.0f;
     bool menu_touch_active = false;
@@ -9689,42 +9684,19 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
       if (mali_frame_diagnostics) {
         const auto perf_now = std::chrono::steady_clock::now();
         perf_window_cpu_ms += std::chrono::duration<double, std::milli>(perf_now - perf_frame_start).count();
-        const auto frame_parts = renderer.last_frame_timings();
-        perf_window_fence_ms += frame_parts.fence_wait_ms;
-        perf_window_acquire_ms += frame_parts.acquire_ms;
-        perf_window_record_ms += frame_parts.draw_record_ms;
-        perf_window_submit_ms += frame_parts.submit_ms;
-        perf_window_present_ms += frame_parts.present_ms;
         ++perf_window_frames;
         const double window_s = std::chrono::duration<double>(perf_now - perf_window_start).count();
         if (window_s >= 2.0) {
           const double actual_fps = double(perf_window_frames) / window_s;
           const double cpu_ms = perf_window_cpu_ms / double(std::max(1u, perf_window_frames));
           const double gpu_ms = renderer.gpu_frame_ms();
-          const double inv_frames = 1.0 / double(std::max(1u, perf_window_frames));
           std::fprintf(stderr,
-                       "[MaliCompat] FH2 runtime fps=%.1f frame=%.1fms gpu=%.1fms scene=%ux%u chunks=%zu "
-                       "fence=%.1f acquire=%.1f record=%.1f submit=%.1f present=%.1f\n",
+                       "[MaliCompat] FH2 runtime fps=%.1f frame_cpu=%.1fms gpu=%.1fms scene=%ux%u chunks=%zu\n",
                        actual_fps, cpu_ms, gpu_ms, renderer.render_width(), renderer.render_height(),
-                       gpu_host.world_chunk_count(), perf_window_fence_ms * inv_frames,
-                       perf_window_acquire_ms * inv_frames, perf_window_record_ms * inv_frames,
-                       perf_window_submit_ms * inv_frames, perf_window_present_ms * inv_frames);
-          const auto& gpu_stages = renderer.gpu_stages();
-          if (!gpu_stages.empty()) {
-            std::fprintf(stderr, "[MaliCompat] FH2 GPU passes");
-            for (const auto& stage : gpu_stages) {
-              std::fprintf(stderr, " | %s %.2fms", stage.first.c_str(), stage.second);
-            }
-            std::fputc('\n', stderr);
-          }
+                       gpu_host.world_chunk_count());
           perf_window_start = perf_now;
           perf_window_frames = 0;
           perf_window_cpu_ms = 0.0;
-          perf_window_fence_ms = 0.0;
-          perf_window_acquire_ms = 0.0;
-          perf_window_record_ms = 0.0;
-          perf_window_submit_ms = 0.0;
-          perf_window_present_ms = 0.0;
         }
       }
       if (mali_auto_drs && cfg.cli_graphics.scale >= 0 && frames > 12) {
