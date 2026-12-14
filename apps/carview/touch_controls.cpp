@@ -429,7 +429,6 @@ void TouchControls::recompute_output(float screen_w, float screen_h, double now_
   double clutch = 0.0;
   bool hb = false;
   bool look_back = false;
-  bool rewind = false;
   bool any = steer_active;
 
   // Iterate fingers; for simultaneous steer buttons, most-recently-pressed wins.
@@ -472,9 +471,6 @@ void TouchControls::recompute_output(float screen_w, float screen_h, double now_
     } else if (f.role == Role::kLookBack) {
       any = true;
       look_back = true;
-    } else if (f.role == Role::kRewind) {
-      any = true;
-      rewind = true;
     }
   }
 
@@ -493,7 +489,6 @@ void TouchControls::recompute_output(float screen_w, float screen_h, double now_
   out_.clutch = std::clamp(clutch, 0.0, 1.0);
   out_.handbrake = hb;
   out_.look_back = look_back;
-  out_.rewind = rewind;
 }
 
 void TouchControls::build_overlay(ui::List& l, float screen_w, float screen_h, double now_s, bool demo_active,

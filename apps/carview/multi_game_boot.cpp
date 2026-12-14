@@ -51,7 +51,6 @@
 #include "shift/catalog/string_table_resolver.h"
 #include "shift/vfs/vfs.h"
 #include "telemetry_hud.h"
-#include "touch_controls.h"
 #include "ui.h"
 #include "ui4_gpu_bridge.h"
 #include "world/material_profile.h"
@@ -8824,23 +8823,12 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
   if (!cfg.headless) {
     MultiGameInputHost input_host;
     input_host.init();
-    TouchControls touch_controls = cfg.touch_controls;
-    touch_controls.set_gamepad_connected(input_host.has_gamepad());
     if (input_host.has_gamepad()) {
       std::printf("[%s] input: gamepad connected (%s)\n", badge.c_str(), input_host.gamepad_name().c_str());
     }
     bool running = true;
     uint32_t frames = 0;
     uint32_t photo_seq = 0;
-    const bool mali_auto_drs = renderer.device_info().vendor_id == 0x13B5u &&
-                              cfg.cli_graphics.dynamic_resolution;
-    if (mali_auto_drs && cfg.cli_graphics.scale >= 0) {
-      renderer.set_gpu_frame_timing(true);
-      std::fprintf(stderr, "[MaliCompat] FH2 adaptive resolution enabled (GPU timing, floor=65%%)\n");
-    }
-    double drs_ema_gpu_ms = 0.0;
-    uint32_t drs_sample_count = 0;
-    uint32_t drs_last_update = 0;
     int prev_gear = vehicles[0]->gear();
     auto prev_clock = std::chrono::steady_clock::now();
     double sim_accum = 0.0;
@@ -8912,29 +8900,7 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
       SDL_Event ev;
       while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED) renderer.set_window_focused(true);
-        if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
-          renderer.set_window_focused(false);
-          touch_controls.clear_fingers();
-        }
-        if (is_fh2 && (ev.type == SDL_EVENT_FINGER_DOWN || ev.type == SDL_EVENT_FINGER_MOTION ||
-                       ev.type == SDL_EVENT_FINGER_UP || ev.type == SDL_EVENT_FINGER_CANCELED) &&
-            !showroom_mode && !game_shell.is_open() && !photo_mode.active() &&
-            ui4_host.active_screen() == MultiGameUiScreen::kHud) {
-          int px_w = int(fb_w), px_h = int(fb_h);
-          int win_w = int(fb_w), win_h = int(fb_h);
-          if (win) {
-            SDL_GetWindowSizeInPixels(win, &px_w, &px_h);
-            SDL_GetWindowSize(win, &win_w, &win_h);
-            SDL_Rect safe{};
-            if (win_w > 0 && win_h > 0 && SDL_GetWindowSafeArea(win, &safe)) {
-              touch_controls.set_safe_insets(touch_safe_insets_from_rect(safe.x, safe.y, safe.w, safe.h,
-                                                                          win_w, win_h));
-            }
-          }
-          touch_controls.handle_sdl_event(ev, float(std::max(1, px_w)), float(std::max(1, px_h)),
-                                         double(elapsed_sec));
-          continue;
-        }
+        if (ev.type == SDL_EVENT_WINDOW_FOCUS_LOST) renderer.set_window_focused(false);
         if (!game_shell.is_open() && ui4_host.active_screen() == MultiGameUiScreen::kTitle) {
           const bool dismiss_key =
               (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat &&
@@ -9087,29 +9053,6 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
         input_host.handle_event(ev, actions, game_shell.is_open());
       }
       input_host.sample_continuous(std::fabs(vehicles[0]->speed()), actions);
-      if (is_fh2 && !showroom_mode && !game_shell.is_open() && !photo_mode.active() &&
-          ui4_host.active_screen() == MultiGameUiScreen::kHud) {
-        touch_controls.update(double(elapsed_sec));
-        const TouchActions ta = touch_controls.consume_actions();
-        actions.toggle_pause = actions.toggle_pause || ta.pause;
-        actions.toggle_map_season = actions.toggle_map_season || ta.map;
-        actions.cycle_camera = actions.cycle_camera || ta.camera;
-        actions.next_radio = actions.next_radio || ta.radio_next;
-        actions.toggle_photo_mode = actions.toggle_photo_mode || ta.photo;
-        const TouchDriveOutput touch = touch_controls.output();
-        if (touch.steer_active && std::fabs(actions.drive_input.steer) < 1e-4) {
-          actions.drive_input.steer = touch.steer;
-          actions.drive_input.linear_steer = !touch.digital_steer;
-          actions.drive_input.wheel_900 = false;
-          actions.drive_input.input_is_keyboard = false;
-        }
-        actions.drive_input.throttle = std::max(actions.drive_input.throttle, touch.throttle);
-        actions.drive_input.brake = std::max(actions.drive_input.brake, touch.brake);
-        actions.drive_input.handbrake = actions.drive_input.handbrake || touch.handbrake;
-        actions.drive_input.clutch = std::max(actions.drive_input.clutch, touch.clutch);
-        actions.look_back = actions.look_back || touch.look_back;
-        actions.rewind_hold = actions.rewind_hold || touch.rewind;
-      }
       if (actions.quit) running = false;
       if (actions.cycle_telemetry) {
         int next_p = int(tel_page) + 1;
@@ -9515,11 +9458,6 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
                       active_hub, badge, active_car_label, display_track_label, gpu_label, cam_name, radio_line,
                       audio_host.active_vo_subtitle(), career_line, mode_ov, rw, rh, cfg.metric_units, ui_list,
                       is_fh2 ? &fh2_mctx : nullptr);
-        if (is_fh2 && !showroom_mode && !fullscreen_overlay && !game_shell.is_open() && !photo_mode.active() &&
-            ui4_host.active_screen() == MultiGameUiScreen::kHud) {
-          touch_controls.build_overlay(ui_list, float(rw), float(rh), double(elapsed_sec), false, nullptr,
-                                       dt > 1e-4 ? 1.0 / dt : 0.0);
-        }
         const std::string cd_label = race_flow.countdown_label();
         if (!cd_label.empty() && ui4_host.active_screen() == MultiGameUiScreen::kHud) {
           const uint32_t cd_acc = is_fm4 ? ui::rgba(198, 28, 42, 255)
@@ -9564,29 +9502,6 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
         break;
       }
       ++frames;
-      if (mali_auto_drs && cfg.cli_graphics.scale >= 0 && frames > 12) {
-        const double gpu_ms = renderer.gpu_frame_ms();
-        if (std::isfinite(gpu_ms) && gpu_ms > 0.05 && gpu_ms < 250.0) {
-          drs_ema_gpu_ms = (drs_sample_count == 0) ? gpu_ms : (drs_ema_gpu_ms * 0.88 + gpu_ms * 0.12);
-          ++drs_sample_count;
-          if (drs_sample_count >= 12 && drs_sample_count - drs_last_update >= 12) {
-            const double budget_ms = 1000.0 / double(std::max(30, cfg.cli_graphics.fps_cap));
-            const float current = renderer.drs_scale();
-            float next = current;
-            if (drs_ema_gpu_ms > budget_ms * 1.18 && current > 0.65f) {
-              next = std::max(0.65f, current - (drs_ema_gpu_ms > budget_ms * 1.40 ? 0.075f : 0.05f));
-            } else if (drs_ema_gpu_ms < budget_ms * 0.78 && current < 0.995f) {
-              next = std::min(1.0f, current + 0.025f);
-            }
-            if (std::fabs(next - current) > 0.005f) {
-              renderer.set_drs_scale(next);
-              std::fprintf(stderr, "[MaliCompat] FH2 DRS %.3f -> %.3f (GPU %.2f ms, target %.2f ms)\n",
-                           double(current), double(renderer.drs_scale()), drs_ema_gpu_ms, budget_ms);
-            }
-            drs_last_update = drs_sample_count;
-          }
-        }
-      }
       if (cfg.window_frames_limit > 0 && frames >= cfg.window_frames_limit) running = false;
     }
     if (!cfg.no_save) {
