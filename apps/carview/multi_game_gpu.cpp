@@ -5203,12 +5203,10 @@ bool MultiGameGpuHost::upload_rgba_image(const std::vector<fh1::RgbaImage>& leve
   ii.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
   VmaAllocationCreateInfo ai{};
   ai.usage = VMA_MEMORY_USAGE_AUTO;
-  VmaAllocationInfo world_image_alloc_info{};
-  if (vmaCreateImage(r_.allocator_, &ii, &ai, &out.image, &out.allocation, &world_image_alloc_info) != VK_SUCCESS) {
+  if (vmaCreateImage(r_.allocator_, &ii, &ai, &out.image, &out.allocation, nullptr) != VK_SUCCESS) {
     error = "vmaCreateImage failed";
     return false;
   }
-  out.bytes = world_image_alloc_info.size;
 
   Renderer::Buffer staging;
   if (!r_.create_buffer(total_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -5301,22 +5299,18 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
   const bool is_bc = format != fh1::XdsBlockFormat::kRgba8;
   const VkFormat fmt = vk_format_for_world_tex(format, srgb);
   const uint32_t mip_count = uint32_t(blevels.size());
-  const uint32_t skip_mips = modern::texture_levels_to_skip(
-      blevels[0].width, blevels[0].height, mip_count, r_.graphics_settings().texture_cap);
-  const uint32_t upload_mip_count = mip_count - skip_mips;
-  const auto& base = blevels[skip_mips];
+  const auto& base = blevels[0];
   if (is_bc && (force_software_bcn_decode() || !r_.bc_compression_supported() ||
-                !sampled_texture_supported(r_.physical_, fmt, base.width, base.height, upload_mip_count))) {
+                !sampled_texture_supported(r_.physical_, fmt, base.width, base.height, mip_count))) {
     const bool color = srgb && format != fh1::XdsBlockFormat::kBc4 && format != fh1::XdsBlockFormat::kBc5;
     const auto dst_format = vk_format_for_world_tex(fh1::XdsBlockFormat::kRgba8, color);
-    if (!sampled_texture_supported(r_.physical_, dst_format, base.width, base.height, upload_mip_count)) {
+    if (!sampled_texture_supported(r_.physical_, dst_format, base.width, base.height, mip_count)) {
       error = "no supported format for WorldTexture";
       return false;
     }
     std::vector<fh1::RgbaImage> decoded;
-    decoded.reserve(upload_mip_count);
-    for (uint32_t level_index = skip_mips; level_index < mip_count; ++level_index) {
-      const auto& level = blevels[level_index];
+    decoded.reserve(blevels.size());
+    for (const auto& level : blevels) {
       if (!fh1::decode_linear_bc_level(format, level.width, level.height, level.blocks, decoded.emplace_back())) {
         error = "invalid BC mip for WorldTexture";
         return false;
@@ -5325,9 +5319,7 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
     return upload_rgba_image(decoded, color, out, error, components);
   }
   VkDeviceSize total_bytes = 0;
-  for (uint32_t level_index = skip_mips; level_index < mip_count; ++level_index) {
-    total_bytes += blevels[level_index].blocks.size();
-  }
+  for (const auto& lv : blevels) total_bytes += lv.blocks.size();
   if (total_bytes == 0) {
     error = "zero-byte WorldTexture";
     return false;
@@ -5336,20 +5328,18 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
   VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
   ii.imageType = VK_IMAGE_TYPE_2D;
   ii.format = fmt;
-  ii.extent = {base.width, base.height, 1};
-  ii.mipLevels = upload_mip_count;
+  ii.extent = {blevels[0].width, blevels[0].height, 1};
+  ii.mipLevels = mip_count;
   ii.arrayLayers = 1;
   ii.samples = VK_SAMPLE_COUNT_1_BIT;
   ii.tiling = VK_IMAGE_TILING_OPTIMAL;
   ii.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
   VmaAllocationCreateInfo ai{};
   ai.usage = VMA_MEMORY_USAGE_AUTO;
-  VmaAllocationInfo world_image_alloc_info{};
-  if (vmaCreateImage(r_.allocator_, &ii, &ai, &out.image, &out.allocation, &world_image_alloc_info) != VK_SUCCESS) {
+  if (vmaCreateImage(r_.allocator_, &ii, &ai, &out.image, &out.allocation, nullptr) != VK_SUCCESS) {
     error = "vmaCreateImage (WorldTexture)";
     return false;
   }
-  out.bytes = world_image_alloc_info.size;
 
   Renderer::Buffer staging;
   if (!r_.create_buffer(total_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -5367,16 +5357,15 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
   }
   VkDeviceSize off = 0;
   std::vector<VkBufferImageCopy> copies;
-  copies.reserve(upload_mip_count);
-  for (uint32_t m = 0; m < upload_mip_count; ++m) {
-    const auto& level = blevels[skip_mips + m];
-    std::memcpy(static_cast<uint8_t*>(mapped) + off, level.blocks.data(), level.blocks.size());
+  copies.reserve(mip_count);
+  for (uint32_t m = 0; m < mip_count; ++m) {
+    std::memcpy(static_cast<uint8_t*>(mapped) + off, blevels[m].blocks.data(), blevels[m].blocks.size());
     VkBufferImageCopy c{};
     c.bufferOffset = off;
     c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, 1};
-    c.imageExtent = {level.width, level.height, 1};
+    c.imageExtent = {blevels[m].width, blevels[m].height, 1};
     copies.push_back(c);
-    off += level.blocks.size();
+    off += blevels[m].blocks.size();
   }
   vmaUnmapMemory(r_.allocator_, staging.allocation);
 
@@ -5389,7 +5378,7 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
     pre.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     pre.srcQueueFamilyIndex = pre.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     pre.image = out.image;
-    pre.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, upload_mip_count, 0, 1};
+    pre.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mip_count, 0, 1};
     VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
     dep.imageMemoryBarrierCount = 1;
     dep.pImageMemoryBarriers = &pre;
@@ -5420,7 +5409,7 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
   vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
   vi.format = fmt;
   vi.components = components;
-  vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, upload_mip_count, 0, 1};
+  vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mip_count, 0, 1};
   if (vkCreateImageView(r_.device_, &vi, nullptr, &out.view) != VK_SUCCESS) {
     r_.destroy_image(out);
     error = "vkCreateImageView (WorldTexture)";
@@ -6162,7 +6151,7 @@ bool MultiGameGpuHost::upload_world(const world::IWorldBackend& backend, const w
 
     std::unordered_map<BucketKey, size_t, BucketHash> key_to_idx;
     std::vector<CoalescedBucket> buckets;
-    const float kCellSize = (r_.device_info().vendor_id == 0x13B5u) ? 512.0f : 256.0f;
+    constexpr float kCellSize = 256.0f;
 
     for (const auto& b : batches) {
       if (b.vertices.empty() || b.indices.empty()) continue;
@@ -6293,7 +6282,6 @@ bool MultiGameGpuHost::upload_world(const world::IWorldBackend& backend, const w
     std::unordered_map<std::string, VkImageView> image_cache;
     size_t world_texture_failures = 0;
     size_t world_texture_attempts = 0;
-    VkDeviceSize world_texture_resident_bytes = 0;
     auto resolve_world_image = [&](const SlotKey& sk, bool srgb) -> VkImageView {
       if (sk.id == 0u && sk.hint.empty()) return VK_NULL_HANDLE;
       const std::string key = (srgb ? "S|" : "L|") + std::to_string(sk.id) + "|" + sk.hint;
@@ -6309,7 +6297,6 @@ bool MultiGameGpuHost::upload_world(const world::IWorldBackend& backend, const w
           std::string tex_err;
           if (upload_world_texture_image(wtex, srgb, img, tex_err)) {
             VkImageView view = img.view;
-            world_texture_resident_bytes += img.bytes;
             world_images_.push_back(std::move(img));
             image_cache[key] = view;
             ++out_xds_textures_used;
@@ -6578,10 +6565,9 @@ bool MultiGameGpuHost::upload_world(const world::IWorldBackend& backend, const w
       }
     }
     if (r_.device_info().vendor_id == 0x13B5u) {
-      std::fprintf(stderr,
-                   "[MaliCompat] world upload batches=%zu triangles=%zu texture_attempts=%zu uploaded=%zu misses=%zu texture_mem=%zuMiB\n",
+      std::fprintf(stderr, "[MaliCompat] world upload batches=%zu triangles=%zu texture_attempts=%zu uploaded=%zu misses=%zu\n",
                    batches.size(), out_world_tris, world_texture_attempts, out_xds_textures_used,
-                   world_texture_failures, size_t(world_texture_resident_bytes / (1024u * 1024u)));
+                   world_texture_failures);
     }
     return true;
   }

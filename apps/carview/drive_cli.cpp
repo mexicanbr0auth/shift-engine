@@ -403,7 +403,6 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
       cli_bloom_explicit = false;
       cli_ssao_explicit = false;
       cli_sscs_explicit = false;
-      cli_drs_explicit = false;
       cli_hextile_explicit = false;
       cli_velblur_explicit = false;
       cli_pcss_explicit = false;
@@ -716,7 +715,6 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
     } else if (carview::modern::apply_graphics_option(cli_graphics, args, i)) {
       if (a == "--ssao") cli_ssao_explicit = true;
       else if (a == "--contact-shadows") cli_sscs_explicit = true;
-      else if (a == "--drs" || a == "--no-drs") cli_drs_explicit = true;
       else if (a == "--hex-tiling" || a == "--no-hex-tiling") cli_hextile_explicit = true;
       else if (a == "--velocity-blur") cli_velblur_explicit = true;
       else if (a == "--shadow-pcss") cli_pcss_explicit = true;
@@ -904,14 +902,11 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
       } else if (pl == "mali-balanced") {
         if (!cli_aa_explicit) cli_graphics.aa = carview::modern::AaMode::kFxaaWorld;
         if (!cli_vrs_explicit) cli_graphics.vrs = true;
-        if (!cli_texcap_explicit) cli_graphics.texture_cap = carview::modern::TextureCap::k1024;
+        if (!cli_texcap_explicit) cli_graphics.texture_cap = carview::modern::TextureCap::kFull;
         if (!cli_scale_explicit) {
-          cli_graphics.scale = 1;
-          cli_graphics.base_540p = true;
+          cli_graphics.scale = 0;
+          cli_graphics.base_540p = false;
         }
-        if (!cli_ssao_explicit) cli_graphics.ssao = carview::modern::SsaoQuality::kOff;
-        if (!cli_sscs_explicit) cli_graphics.contact_shadows = carview::modern::ContactShadows::kOff;
-        if (!cli_drs_explicit) cli_graphics.dynamic_resolution = true;
         if (motion_blur_flag < 0) motion_blur_flag = 0;
         if (dof_flag < 0) dof_flag = 0;
       } else if (pl == "mali-quality") {
