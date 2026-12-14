@@ -1000,16 +1000,17 @@ void DriveSession::set_hud(int win_w, int win_h, const std::string& banner, cons
           menu->note_shown(now);
           carview::fill_pause_screen(*menu, now, pause_screen);
           if (menu->screen == PauseMenu::Screen::kMultiplayer) {
+            netplay_refresh_network_status();
             pause_screen.network_selection = netplay_menu_selection;
             pause_screen.network_lines = {
               std::string(netplay_menu_selection == 0 ? "> " : "  ") + "Host ZeroTier session",
-              std::string(netplay_menu_selection == 1 ? "> " : "  ") + "Host address: " + (netplay_local_address.empty() ? "not found (check ZeroTier app)" : netplay_local_address),
+              std::string(netplay_menu_selection == 1 ? "> " : "  ") + "VPN status: " + netplay_vpn_status,
               std::string(netplay_menu_selection == 2 ? "> " : "  ") + "Join IPv4: " + (netplay_address.empty() ? "(tap/type address)" : netplay_address),
               std::string(netplay_menu_selection == 3 ? "> " : "  ") + "Session code: " + (netplay_code.empty() ? "(enter 16 hex digits)" : netplay_code),
               std::string(netplay_menu_selection == 4 ? "> " : "  ") + "Join session",
               std::string(netplay_menu_selection == 5 ? "> " : "  ") + "Disconnect",
               "Status: " + netplay_status,
-              "Both players must be in Colorado free roam on the same ZeroTier network.",
+              "Local VPN address: " + (netplay_local_address.empty() ? "not available" : netplay_local_address),
               "State sync only: no shared collisions, races, or progression."
             };
           }

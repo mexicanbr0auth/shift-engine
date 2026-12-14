@@ -33,9 +33,14 @@ wrap-safe sequence checks, shortest-arc heading interpolation, and a freshness
 timeout query. The free-roam session now polls the transport without blocking,
 sends vehicle snapshots at 20 Hz, and draws a remote car instance using a
 100 ms interpolation delay. The pause menu exposes **ONLINE FREEROAM** with
-Host, IPv4 and session-code entry, Join, and Disconnect controls. Text entry uses
-SDL's Android text input; the rows can be selected with touch, a gamepad, or a
-keyboard.
+Host, IPv4 and session-code entry, Join, and Disconnect controls. While this
+screen is open, the app checks local IPv4 interfaces every two seconds, prefers
+private addresses on tunnel-like interfaces (`zt*`, `tun*`, or `wg*`), and shows
+a VPN-interface status plus the selected local address. The interface-name
+check is a heuristic: Android does not expose the VPN provider through this
+native code path, so the label does not prove that ZeroTier specifically is
+connected. Text entry uses SDL's Android text input; rows can be selected with
+touch, a gamepad, or a keyboard.
 
 ## Current playable slice
 
@@ -44,7 +49,9 @@ keyboard.
 3. On the host, open Pause → ONLINE FREEROAM → Host ZeroTier session. Share the
    displayed ZeroTier IPv4 and 16-digit session code with the other player.
 4. On the joining phone, select Join IPv4 and enter the host address, select
-   Session code and enter the code, then select Join session.
+   Session code and enter the code, then select Join session. VPN presence is
+   shown automatically, but the peer address and session code still come from
+   the host; automatic peer discovery is not implemented.
 5. Once the status says connected, drive around. The other player's position,
    heading and speed are sent over UDP; the remote car currently uses the local
    player's loaded car model as a visual placeholder.

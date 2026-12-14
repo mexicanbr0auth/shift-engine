@@ -371,6 +371,49 @@ DriveSession::DriveSession(DriveApp& a, DriveWorldHost& h)
 
 
 
+void DriveSession::netplay_refresh_network_status() {
+  using Clock = std::chrono::steady_clock;
+  const uint64_t now = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count());
+  if (netplay_last_interface_scan_us && now - netplay_last_interface_scan_us < 2000000) return;
+  netplay_last_interface_scan_us = now;
+  netplay_local_address.clear();
+#if !defined(_WIN32)
+  ifaddrs* all = nullptr;
+  if (getifaddrs(&all) != 0) {
+    netplay_vpn_status = "Network interfaces unavailable";
+    return;
+  }
+  std::string fallback_address;
+  bool vpn_found = false;
+  for (ifaddrs* it = all; it; it = it->ifa_next) {
+    if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET) continue;
+    const std::string_view name = it->ifa_name ? std::string_view(it->ifa_name) : std::string_view{};
+    if (name == "lo" || name.starts_with("lo")) continue;
+    auto* addr = reinterpret_cast<sockaddr_in*>(it->ifa_addr);
+    const uint32_t host = ntohl(addr->sin_addr.s_addr);
+    const unsigned first = host >> 24;
+    const unsigned second = (host >> 16) & 0xffu;
+    const bool private_ipv4 = first == 10 || (first == 172 && second >= 16 && second <= 31) ||
+                              (first == 192 && second == 168) || (first == 100 && second >= 64 && second <= 127);
+    if (!private_ipv4) continue;
+    char ip[INET_ADDRSTRLEN]{};
+    if (!inet_ntop(AF_INET, &addr->sin_addr, ip, sizeof(ip))) continue;
+    if (fallback_address.empty()) fallback_address = ip;
+    const bool tunnel = name.starts_with("zt") || name.starts_with("tun") || name.starts_with("wg");
+    if (tunnel) {
+      vpn_found = true;
+      netplay_local_address = ip;
+      break;
+    }
+  }
+  freeifaddrs(all);
+  if (netplay_local_address.empty()) netplay_local_address = fallback_address;
+  netplay_vpn_status = vpn_found ? "VPN interface detected" : "VPN not detected";
+#else
+  netplay_vpn_status = "VPN detection unavailable on this platform";
+#endif
+}
+
 bool DriveSession::netplay_host(std::string* error) {
   netplay_disconnect();
   const auto seed = uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
@@ -386,24 +429,8 @@ bool DriveSession::netplay_host(std::string* error) {
   code << std::uppercase << std::hex << std::setw(16) << std::setfill('0') << netplay_session;
   netplay_code = code.str();
   netplay_address.clear();
-  netplay_local_address.clear();
-#if !defined(_WIN32)
-  ifaddrs* all = nullptr;
-  if (getifaddrs(&all) == 0) {
-    for (ifaddrs* it = all; it; it = it->ifa_next) {
-      if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET) continue;
-      char ip[INET_ADDRSTRLEN]{};
-      auto* a = reinterpret_cast<sockaddr_in*>(it->ifa_addr);
-      if (!inet_ntop(AF_INET, &a->sin_addr, ip, sizeof(ip))) continue;
-      const unsigned first = ntohl(a->sin_addr.s_addr) >> 24;
-      if ((first == 10 || first == 172 || first == 192) && std::string_view(it->ifa_name).find("lo") != 0) {
-        netplay_local_address = ip;
-        if (std::string_view(it->ifa_name).find("zt") != std::string_view::npos) break;
-      }
-    }
-    freeifaddrs(all);
-  }
-#endif
+  netplay_last_interface_scan_us = 0;
+  netplay_refresh_network_status();
   netplay_states.clear();
   netplay_have_remote = false;
   netplay_sequence = 0;

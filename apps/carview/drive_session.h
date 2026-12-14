@@ -253,8 +253,9 @@ struct DriveSession {
   uint32_t netplay_peer = 0, netplay_sequence = 0;
   int netplay_menu_selection = 0;
   std::string netplay_address, netplay_code, netplay_local_address, netplay_status = "Offline";
+  std::string netplay_vpn_status = "VPN not detected";
   bool netplay_text_input = false;
-  uint64_t netplay_next_send_us = 0;
+  uint64_t netplay_next_send_us = 0, netplay_last_interface_scan_us = 0;
 
   std::vector<float> audio_track;
   std::unique_ptr<TrafficView> traffic;
@@ -718,6 +719,7 @@ struct DriveSession {
   void place_world();
   bool netplay_host(std::string* error = nullptr);
   bool netplay_join(std::string* error = nullptr);
+  void netplay_refresh_network_status();
   void netplay_disconnect();
   void netplay_update();
   audio::View audio_view();
