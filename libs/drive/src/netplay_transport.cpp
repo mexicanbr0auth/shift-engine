@@ -628,6 +628,10 @@ std::vector<DiscoveredHost> HostDiscovery::poll() {
     to.sin_port = htons(impl_->port);
     to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
     send_raw(impl_->socket, to, probe.data(), probe.size());
+    // Some networks/runners never loop broadcast back; probe loopback too so
+    // a host on the same device is still found.
+    to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    send_raw(impl_->socket, to, probe.data(), probe.size());
     impl_->last_send_us = now;
   }
   for (int i = 0; i < 16; ++i) {

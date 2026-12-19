@@ -1977,7 +1977,7 @@ void test_round2_hud_minimap_gps_and_mouse_ux() {
   carview::build_rally_service_area_screen(l_rsvc, rsvc, 1280.0f, 720.0f);
   // Between stages: the stage's results and A CONTINUE, no service menu (V4-13).
   check(count_group(l_rsvc, carview::ui::kHitRow) == 0, "Rally stage results offer no service actions");
-  check(count_group(l_rsvc, carview::ui4::kHitButton) == 1, "Rally stage results: one CONTINUE button");
+  check(count_group(l_rsvc, carview::ui4::kHitButton) == 2, "Rally stage results: CONTINUE + RESTART buttons");
 
   // Sponsors Challenges & 1000 Club & Achievements & Post-Race Results.
   std::vector<carview::SponsorChallengeRow> srows(3);

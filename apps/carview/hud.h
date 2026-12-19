@@ -103,7 +103,10 @@ struct PauseMenu {
       return {kRestartRace, kMap,    kSettings,          kDifficulty, kCheats,
               kPhotoMode,   kReplay, kSponsorChallenges, kCareer,     kQuitRace};
     }
-    std::vector<Action> v = {kMap, kMultiplayer};
+    std::vector<Action> v = {kMap};
+#ifdef __ANDROID__
+    v.push_back(kMultiplayer);  // ONLINE FREEROAM is Android-only; desktop menu unchanged
+#endif
     if (!in_rally_world && has_club) v.push_back(kClub);
     if (!in_rally_world && has_rally) v.push_back(kRally);
     for (Action a : {kSettings, kCheats, kPhotoMode, kMessageCentre, kSponsorChallenges, kCareer}) v.push_back(a);
