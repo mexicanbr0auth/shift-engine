@@ -761,6 +761,7 @@ struct DriveHud {
   float minimap_y = 0.0f;
   float minimap_size = 0.0f;
   bool touch_hud_active = false;  // compacts & lifts tach above Android touch pedals
+  int touch_hud_preset = 1;       // TouchHudPreset value; Android default is Ultra Minimal (2)
   bool metric_units = false;      // true: km/h & km/m, false: MPH & mi/ft (global Units setting; miles by default, Q277)
   bool subtitle_active = false;   // true when bottom-center campaign subtitles are visible (lifts bottom banners)
   int subtitle_lines = 0;         // wrapped subtitle line count (0 = default 3-line clearance)

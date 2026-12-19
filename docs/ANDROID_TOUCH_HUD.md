@@ -16,7 +16,8 @@ Input is handled by `TouchControls` in `apps/carview/touch_controls.{h,cpp}` fro
 - Uses round steering/brake/handbrake controls and a tall accelerator with a proportional input fill.
 - Gives LOOK/CAM near-circular hit regions left of the tachometer, with a gap from the tachometer safe rectangle.
 - Adds a compact FPS/derived frame-time panel using the engine's live frame statistics.
-- Adds a launcher section named Touch HUD with persisted Neon, Classic, Minimal, Performance, and Custom presets; primary/secondary color choices; size and opacity controls; FPS panel and glow toggles; and a restore-defaults action. The in-game settings page reads the same settings token path.
+- Adds a launcher section named Touch HUD with persisted Ultra Minimal, Neon, Classic, Performance, and Custom presets; primary/secondary color choices; size and opacity controls; FPS panel and glow toggles; and a restore-defaults action. The in-game settings page reads the same settings token path.
+- Android defaults to **Ultra Minimal** (`minimal`/`ultra-minimal` token): large ghost steering circles, tall ghost accelerator, round brake/handbrake, pause and a `...` toggle only. Secondary actions (steer mode, rewind, radio, map, reset, photo, camera, car reset, look-back) live in a 3x3 tray opened by `...`; tray hitboxes are inert while closed. The FPS readout is a compact status dot plus `NN FPS`, without frametime text. Other presets keep the previous top action bar and FPS/frametime panel.
 - Pressed controls shrink visually to 96% while their touch hit areas remain fixed, so feedback never delays commands or changes input reach.
 
 ## Validation status

@@ -1,6 +1,6 @@
 // Custom vector Shift Engine emblem view matching the official Shift Engine
 // brand mark: 8-tooth precision gear silhouette with negative-space winding
-// S-road and shifter apex pin dot in Horizon crimson-magenta (#E8195E).
+// S-road and shifter apex pin dot in Horizon crimson-magenta (#FFFFFF).
 package net.shiftengine.drive;
 
 import android.content.Context;
@@ -14,10 +14,10 @@ import android.graphics.Shader;
 import android.view.View;
 
 public class ShiftLogoView extends View {
-    private static final int COL_TILE_TOP = Color.parseColor("#211A22");
-    private static final int COL_TILE_BOT = Color.parseColor("#111318");
-    private static final int COL_BORDER = Color.parseColor("#342A36");
-    private static final int COL_ACCENT = Color.parseColor("#E8195E");
+    private static final int COL_TILE_TOP = Color.parseColor("#2E2E34");
+    private static final int COL_TILE_BOT = Color.parseColor("#0A0A0C");
+    private static final int COL_BORDER = Color.parseColor("#52FFFFFF");
+    private static final int COL_ACCENT = Color.parseColor("#FFFFFF");
 
     private final Paint mTileFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mTileStroke = new Paint(Paint.ANTI_ALIAS_FLAG);

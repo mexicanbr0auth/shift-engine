@@ -148,7 +148,9 @@ inline uint32_t block_bytes(bake::TextureFormat f) {
     case bake::TextureFormat::kBc4: return 8;
     case bake::TextureFormat::kBc2:
     case bake::TextureFormat::kBc3:
-    case bake::TextureFormat::kBc5: return 16;
+    case bake::TextureFormat::kBc5:
+    case bake::TextureFormat::kEtc2Rgba:
+    case bake::TextureFormat::kAstc4x4: return 16;
     default: return 0;
   }
 }
@@ -156,6 +158,7 @@ inline uint32_t block_bytes(bake::TextureFormat f) {
 inline size_t level_bytes(bake::TextureFormat f, uint32_t w, uint32_t h) {
   if (f == bake::TextureFormat::kRgba8) return size_t(w) * h * 4;
   if (f == bake::TextureFormat::kR8) return size_t(w) * h;
+  if (f == bake::TextureFormat::kRg8) return size_t(w) * h * 2;
   return size_t((w + 3) / 4) * ((h + 3) / 4) * block_bytes(f);
 }
 
@@ -168,6 +171,11 @@ inline VkFormat vk_format(bake::TextureFormat f, bool srgb) {
     case bake::TextureFormat::kBc4: return VK_FORMAT_BC4_UNORM_BLOCK;
     case bake::TextureFormat::kBc5: return VK_FORMAT_BC5_UNORM_BLOCK;
     case bake::TextureFormat::kR8: return VK_FORMAT_R8_UNORM;
+    case bake::TextureFormat::kRg8: return VK_FORMAT_R8G8_UNORM;
+    case bake::TextureFormat::kEtc2Rgba:
+      return srgb ? VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK : VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK;
+    case bake::TextureFormat::kAstc4x4:
+      return srgb ? VK_FORMAT_ASTC_4x4_SRGB_BLOCK : VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
   }
   return VK_FORMAT_UNDEFINED;
 }

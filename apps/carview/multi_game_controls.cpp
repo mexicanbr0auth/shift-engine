@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <string_view>
+#include <chrono>
 
 namespace carview {
 namespace {
@@ -80,6 +81,10 @@ MultiGameInputHost::~MultiGameInputHost() {
 
 void MultiGameInputHost::init() {
   shutdown();
+#if defined(__ANDROID__)
+  touch_.set_visibility(TouchVisibility::kAlwaysOn);
+  touch_.set_hud_preset(TouchHudPreset::kMinimal);
+#endif
   if (!SDL_WasInit(SDL_INIT_GAMEPAD) && !SDL_WasInit(SDL_INIT_JOYSTICK)) {
     return;
   }
@@ -499,6 +504,35 @@ void MultiGameInputHost::handle_event(const SDL_Event& ev, MultiGameControlActio
       }
       break;
 
+#if defined(__ANDROID__)
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED: {
+      if (!shell_open) {
+        const double now_s =
+            std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        touch_.handle_sdl_event(ev, 1600.0f, 720.0f, now_s);
+        const TouchActions ta = touch_.consume_actions();
+        if (ta.pause) actions.toggle_pause = true;
+        if (ta.map) actions.toggle_map_season = true;
+        if (ta.camera) actions.cycle_camera = true;
+        if (ta.radio_next) actions.next_radio = true;
+        if (ta.photo) actions.toggle_photo_mode = true;
+        if (ta.shift_up) actions.drive_input.shift = +1;
+        if (ta.shift_down) actions.drive_input.shift = -1;
+      } else {
+        touch_.clear_fingers();
+        if (ev.type == SDL_EVENT_FINGER_DOWN) {
+          actions.mouse_x = ev.tfinger.x * 1600.0f;
+          actions.mouse_y = ev.tfinger.y * 720.0f;
+          actions.mouse_clicked = true;
+          actions.mouse_moved = true;
+        }
+      }
+      break;
+    }
+#endif
     default:
       break;
   }
@@ -607,6 +641,26 @@ void MultiGameInputHost::sample_continuous(double vehicle_speed_mps, MultiGameCo
     actions.drive_input.wheel_900 = pad_linear_steer;
     actions.drive_input.input_is_keyboard = !has_gamepad();
   }
+#if defined(__ANDROID__)
+  {
+    const double now_s =
+        std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    touch_.update(now_s);
+    const TouchDriveOutput to = touch_.output();
+    if (to.active) {
+      actions.drive_input.throttle = std::clamp(std::max(actions.drive_input.throttle, to.throttle), 0.0, 1.0);
+      actions.drive_input.brake = std::clamp(std::max(actions.drive_input.brake, to.brake), 0.0, 1.0);
+      actions.drive_input.clutch = std::clamp(std::max(actions.drive_input.clutch, to.clutch), 0.0, 1.0);
+      actions.drive_input.handbrake = actions.drive_input.handbrake || to.handbrake;
+      if (to.look_back) actions.look_back = true;
+      if (to.steer_active) {
+        actions.drive_input.steer = std::clamp(to.steer, -1.0, 1.0);
+        actions.drive_input.linear_steer = false;
+        actions.drive_input.input_is_keyboard = true;
+      }
+    }
+  }
+#endif
 }
 
 }  // namespace carview

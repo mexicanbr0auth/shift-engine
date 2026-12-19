@@ -5,6 +5,7 @@
 #include "fh1data/native_cache.h"
 #include "fh1data/xds.h"
 #include "mali_diagnostics.h"
+#include "texture_codec.h"
 #include "contact_shadow_frag_spv.h"
 #include "contact_shadow_vert_spv.h"
 #include "mask_frag_spv.h"
@@ -55,13 +56,48 @@ bool Showroom::prepare_texture_upload(const bake::Texture& source, bool srgb, ui
                                       bake::Texture& converted, std::string& error) const {
   const auto& base = source.levels[skip];
   const bool compressed = block_bytes(source.format) != 0;
-  const bool force_software = compressed && force_software_bcn_decode();
-  if (sampled_texture_supported(r_.physical_, vk_format(source.format, srgb), base.width, base.height, levels - skip) &&
+  const TextureCodecMode codec_mode = texture_codec_mode();
+  const bool color_bc = source.format == bake::TextureFormat::kBc1 ||
+                        source.format == bake::TextureFormat::kBc2 ||
+                        source.format == bake::TextureFormat::kBc3;
+  // User-selected transcode target, gated by real device support; an
+  // unsupported choice falls through to the Auto path below.
+  const bool want_etc2 = codec_mode == TextureCodecMode::kEtc2 && color_bc &&
+                         r_.etc2_compression_supported() &&
+                         sampled_texture_supported(r_.physical_,
+                                                   vk_format(bake::TextureFormat::kEtc2Rgba, srgb),
+                                                   base.width, base.height, levels - skip);
+  const bool want_astc = codec_mode == TextureCodecMode::kAstc && color_bc &&
+                         r_.astc_compression_supported() &&
+                         sampled_texture_supported(r_.physical_,
+                                                   vk_format(bake::TextureFormat::kAstc4x4, srgb),
+                                                   base.width, base.height, levels - skip);
+  const bool force_software = compressed && (force_software_bcn_decode() ||
+                                             codec_mode == TextureCodecMode::kRgba8);
+  if (!want_etc2 && !want_astc &&
+      sampled_texture_supported(r_.physical_, vk_format(source.format, srgb), base.width, base.height, levels - skip) &&
       (!compressed || (r_.bc_compression_supported() && !force_software))) {
     return true;
   }
   const bool color = srgb && source.format != bake::TextureFormat::kBc4 && source.format != bake::TextureFormat::kBc5;
-  if (!compressed || !sampled_texture_supported(r_.physical_, vk_format(bake::TextureFormat::kRgba8, color),
+#if defined(__ANDROID__)
+  // BC4 samples as (r,0,0,1) and BC5 as (r,g,0,1), exactly like R8/RG8.
+  // Keeping the decoded fallback compact cuts texture memory and bandwidth
+  // by 4x/2x on Mali parts without BC support; swizzle is unchanged.
+  const bake::TextureFormat decoded_format = want_etc2 ? bake::TextureFormat::kEtc2Rgba
+                                             : want_astc ? bake::TextureFormat::kAstc4x4
+                                             : source.format == bake::TextureFormat::kBc4
+                                                 ? bake::TextureFormat::kR8
+                                                 : source.format == bake::TextureFormat::kBc5
+                                                       ? bake::TextureFormat::kRg8
+                                                       : bake::TextureFormat::kRgba8;
+#else
+  const bake::TextureFormat decoded_format = bake::TextureFormat::kRgba8;
+#endif
+  const uint32_t decoded_channels = decoded_format == bake::TextureFormat::kR8    ? 1u
+                                    : decoded_format == bake::TextureFormat::kRg8 ? 2u
+                                                                                  : 4u;
+  if (!compressed || !sampled_texture_supported(r_.physical_, vk_format(decoded_format, color),
                                                 base.width, base.height, levels - skip)) {
     error = "texture " + source.name + ": no supported sampled image format";
     return false;
@@ -71,10 +107,15 @@ bool Showroom::prepare_texture_upload(const bake::Texture& source, bool srgb, ui
   const auto start = std::chrono::steady_clock::now();
   constexpr size_t cache_budget = 256u * 1024u * 1024u;
   constexpr size_t max_cached_texture = 16u * 1024u * 1024u;
+  const bool block_target = want_etc2 || want_astc;
+  if (block_target)
+    mali_log("showroom transcode start %s %s %ux%u mips=%u", want_etc2 ? "ETC2" : "ASTC",
+             source.name.c_str(), base.width, base.height, levels - skip);
   size_t decoded_bytes = 0;
   for (uint32_t i = skip; i < levels; ++i) {
     const auto& level = source.levels[i];
-    decoded_bytes += size_t(level.width) * level.height * 4;
+    decoded_bytes += block_target ? block_texture_bytes(level.width, level.height)
+                                  : size_t(level.width) * level.height * decoded_channels;
   }
 
   std::optional<fh1::NativeCache> cache;
@@ -83,10 +124,14 @@ bool Showroom::prepare_texture_upload(const bake::Texture& source, bool srgb, ui
   std::vector<uint8_t> cached;
   bool cache_hit = false;
   const char* cache_dir = std::getenv("SHIFT_MALI_TEXTURE_CACHE");
-  if (r_.device_info().is_mali_proprietary && cache_dir && *cache_dir && decoded_bytes <= max_cached_texture) {
+  if ((r_.device_info().is_mali_proprietary || block_target) && cache_dir && *cache_dir &&
+      decoded_bytes <= max_cached_texture) {
     cache.emplace(cache_dir);
     // Bump the version when output bytes or channel interpretation change.
-    cache_key = "bc-rgba8-v1/" + std::to_string(uint32_t(source.format)) + '/' +
+    cache_key = std::string(want_etc2 ? "bc-etc2-v1/"
+                            : want_astc ? "bc-astc4x4-v1/"
+                            : decoded_channels == 4 ? "bc-rgba8-v1/" : "bc-compact-v2/") +
+                std::to_string(uint32_t(source.format)) + '/' +
                 std::to_string(base.width) + 'x' + std::to_string(base.height) + '/' +
                 std::to_string(levels - skip) + (color ? "/srgb/" : "/unorm/");
     fingerprint = fh1::native_cache_hash64(source.swizzle, fh1::native_cache_hash64(cache_key));
@@ -100,34 +145,67 @@ bool Showroom::prepare_texture_upload(const bake::Texture& source, bool srgb, ui
   size_t cache_offset = 0;
   bake::Texture decoded;
   decoded.name = source.name;
+  decoded.format = decoded_format;
   decoded.swizzle = source.swizzle;
   decoded.srgb = color;
   decoded.levels.reserve(levels - skip);
   for (uint32_t i = skip; i < levels; ++i) {
     const auto& level = source.levels[i];
-    fh1::RgbaImage image;
+    std::vector<uint8_t> pixels;
     if (cache_hit) {
-      const size_t bytes = size_t(level.width) * level.height * 4;
-      const auto rgba = std::span(cached).subspan(cache_offset, bytes);
-      image = {level.width, level.height, {rgba.begin(), rgba.end()}};
+      const size_t bytes = block_target ? block_texture_bytes(level.width, level.height)
+                                        : size_t(level.width) * level.height * decoded_channels;
+      const auto span = std::span(cached).subspan(cache_offset, bytes);
+      pixels.assign(span.begin(), span.end());
       cache_offset += bytes;
-    } else if (!fh1::decode_linear_bc_level(fh1::XdsBlockFormat(uint32_t(source.format)), level.width, level.height,
-                                    level.data, image)) {
-      error = "texture " + source.name + ": invalid BC mip " + std::to_string(i);
-      if (r_.device_info().is_mali_proprietary) mali_log("%s", error.c_str());
-      return false;
+    } else {
+      fh1::RgbaImage image;
+      if (!fh1::decode_linear_bc_level(fh1::XdsBlockFormat(uint32_t(source.format)), level.width,
+                                       level.height, level.data, image)) {
+        error = "texture " + source.name + ": invalid BC mip " + std::to_string(i);
+        if (r_.device_info().is_mali_proprietary) mali_log("%s", error.c_str());
+        return false;
+      }
+      if (want_etc2) {
+        pixels = encode_etc2_rgba(image.rgba.data(), level.width, level.height);
+      } else if (want_astc) {
+        pixels = encode_astc_4x4(image.rgba.data(), level.width, level.height);
+      } else if (decoded_channels == 4) {
+        pixels = std::move(image.rgba);
+      } else {
+        pixels.resize(size_t(level.width) * level.height * decoded_channels);
+        for (size_t px = 0, count = size_t(level.width) * level.height; px < count; ++px)
+          for (uint32_t c = 0; c < decoded_channels; ++c)
+            pixels[px * decoded_channels + c] = image.rgba[px * 4 + c];
+      }
     }
-    decoded.levels.push_back({image.width, image.height, std::move(image.rgba)});
+    decoded.levels.push_back({level.width, level.height, std::move(pixels)});
   }
   if (cache && !cache_hit) {
     cached.clear();
     cached.reserve(decoded_bytes);
     for (const auto& level : decoded.levels) cached.insert(cached.end(), level.data.begin(), level.data.end());
-    // Serialize writes and trimming when the scene and deferred upload workers share this cache.
+    // Serialize writes when the scene and deferred upload workers share this cache.
     static std::mutex cache_write_mutex;
     std::lock_guard lock(cache_write_mutex);
     if (cache->put(fh1::NativeCacheKind::kTexture2Tier, cache_key, fingerprint, cached)) {
+#if defined(__ANDROID__)
+      // trim_to_budget recursively stats every cache entry.  Doing that on
+      // every cold-cache miss serializes workers and turns first streaming
+      // into an O(N^2) directory scan.  Trim in batches instead; the cache
+      // may overshoot briefly, but the next batch still enforces the budget.
+      static size_t writes_since_trim = 0;
+      static size_t bytes_since_trim = 0;
+      writes_since_trim += 1;
+      bytes_since_trim += cached.size();
+      if (writes_since_trim >= 32 || bytes_since_trim >= 16u * 1024u * 1024u) {
+        cache->trim_to_budget(cache_budget);
+        writes_since_trim = 0;
+        bytes_since_trim = 0;
+      }
+#else
       cache->trim_to_budget(cache_budget);
+#endif
     }
   }
   if (diagnostics) {

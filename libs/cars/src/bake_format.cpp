@@ -265,7 +265,7 @@ std::vector<DamageVertex> read_damage(Reader& r) {
 }
 
 bool default_v3_texture_srgb(TextureFormat fmt) {
-  return fmt != TextureFormat::kR8 && fmt != TextureFormat::kBc4 && fmt != TextureFormat::kBc5;
+  return fmt != TextureFormat::kR8 && fmt != TextureFormat::kRg8 && fmt != TextureFormat::kBc4 && fmt != TextureFormat::kBc5;
 }
 
 }  // namespace

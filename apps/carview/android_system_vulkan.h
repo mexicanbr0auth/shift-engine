@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <volk.h>
 
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,10 @@ struct AndroidSystemVulkan {
   bool driver_properties_queried = false;
   bool descriptor_indexing_queried = false;
   bool renderer_vulkan13_compatible = false;
+  bool dynamic_rendering = false;
+  bool synchronization2 = false;
+  bool legacy_vulkan11 = false;
+  bool renderer_compatible = false;
   bool descriptor_indexing = false;
   bool runtime_descriptor_array = false;
   bool sampled_image_array_non_uniform_indexing = false;
@@ -40,7 +45,7 @@ struct AndroidSystemVulkan {
 
 // Probe Android's system Vulkan loader with local dispatch, independently of
 // the renderer's volk state or any previously selected custom Adreno driver.
-inline AndroidSystemVulkan probe_android_system_vulkan() {
+inline AndroidSystemVulkan probe_android_system_vulkan_uncached() {
   AndroidSystemVulkan info;
   void* loader = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
   if (!loader) return info;
@@ -65,10 +70,32 @@ inline AndroidSystemVulkan probe_android_system_vulkan() {
     const auto features = reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures>(gipa(instance, "vkGetPhysicalDeviceFeatures"));
     const auto features2 = reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(gipa(instance, "vkGetPhysicalDeviceFeatures2"));
     VkPhysicalDevice gpu = VK_NULL_HANDLE;
-    uint32_t count = 1;
-    const VkResult result = enumerate ? enumerate(instance, &count, &gpu) : VK_ERROR_INITIALIZATION_FAILED;
-    if ((result == VK_SUCCESS || result == VK_INCOMPLETE) && count && gpu && properties) {
-      properties(gpu, &info.gpu);
+    uint32_t count = 0;
+    VkResult result = enumerate ? enumerate(instance, &count, nullptr) : VK_ERROR_INITIALIZATION_FAILED;
+    std::vector<VkPhysicalDevice> devices(count);
+    if (result == VK_SUCCESS && count > 0) result = enumerate(instance, &count, devices.data());
+    if ((result == VK_SUCCESS || result == VK_INCOMPLETE) && count && properties) {
+      // Do not assume the first enumerated device is the Mali GPU.  Android
+      // loaders can expose CPU/software or virtual devices alongside the
+      // hardware GPU; classifying the wrong one can select Turnip, the
+      // legacy path, or the wrong preset.
+      int best_score = -1;
+      for (uint32_t i = 0; i < count; ++i) {
+        VkPhysicalDeviceProperties candidate{};
+        properties(devices[i], &candidate);
+        const int type_score = candidate.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 300 :
+                               candidate.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 200 :
+                               candidate.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU ? 0 : 100;
+        const int score = (candidate.vendorID == 0x13b5 ? 1000000 : 0) + type_score * 1000 +
+                          int(VK_API_VERSION_MINOR(candidate.apiVersion)) * 10;
+        if (score > best_score) {
+          best_score = score;
+          gpu = devices[i];
+          info.gpu = candidate;
+        }
+      }
+    }
+    if (gpu && properties) {
       const auto enumerate_extensions = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(
           gipa(instance, "vkEnumerateDeviceExtensionProperties"));
       if (enumerate_extensions) {
@@ -127,8 +154,33 @@ inline AndroidSystemVulkan probe_android_system_vulkan() {
         VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         f2.pNext = &v13;
         features2(gpu, &f2);
-        info.renderer_vulkan13_compatible = v13.dynamicRendering == VK_TRUE && v13.synchronization2 == VK_TRUE;
+        info.dynamic_rendering = v13.dynamicRendering == VK_TRUE;
+        info.synchronization2 = v13.synchronization2 == VK_TRUE;
+      } else if (features2) {
+        const bool has_dynamic_ext = has_extension(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
+        const bool has_sync2_ext = has_extension(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME);
+        VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamic_feat{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR};
+        VkPhysicalDeviceSynchronization2FeaturesKHR sync2_feat{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES_KHR};
+        VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        void** tail = &f2.pNext;
+        if (has_dynamic_ext) {
+          *tail = &dynamic_feat;
+          tail = &dynamic_feat.pNext;
+        }
+        if (has_sync2_ext) {
+          *tail = &sync2_feat;
+          tail = &sync2_feat.pNext;
+        }
+        if (has_dynamic_ext || has_sync2_ext) features2(gpu, &f2);
+        info.dynamic_rendering = has_dynamic_ext && dynamic_feat.dynamicRendering == VK_TRUE;
+        info.synchronization2 = has_sync2_ext && sync2_feat.synchronization2 == VK_TRUE;
       }
+      info.renderer_vulkan13_compatible = info.dynamic_rendering && info.synchronization2;
+      info.legacy_vulkan11 = info.gpu.apiVersion >= VK_API_VERSION_1_1 &&
+                             !info.renderer_vulkan13_compatible;
+      info.renderer_compatible = info.gpu.apiVersion >= VK_API_VERSION_1_1;
 
 
       const auto get_format = reinterpret_cast<PFN_vkGetPhysicalDeviceFormatProperties>(
@@ -168,6 +220,21 @@ inline AndroidSystemVulkan probe_android_system_vulkan() {
   }
   dlclose(loader);
   return info;
+}
+
+inline AndroidSystemVulkan probe_android_system_vulkan() {
+  // The system GPU does not change during a process.  Cache the probe so
+  // preset selection, Turnip gating, diagnostics and settings do not each
+  // create/destroy a Vulkan instance through the Android loader.
+  static std::mutex mutex;
+  static bool cached = false;
+  static AndroidSystemVulkan result;
+  std::lock_guard lock(mutex);
+  if (!cached) {
+    result = probe_android_system_vulkan_uncached();
+    cached = true;
+  }
+  return result;
 }
 
 }  // namespace carview

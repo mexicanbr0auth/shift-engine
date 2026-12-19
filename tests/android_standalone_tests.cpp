@@ -894,7 +894,7 @@ void test_android_setup_pill_layout_contract() {
       CHECK(manifest.find("@style/ShiftDriveTheme") != std::string::npos);
 
       const std::string styles = read_text(android_root / "res" / "values" / "styles.xml");
-      CHECK(styles.find("#0E1015") != std::string::npos);
+      CHECK(styles.find("#050506") != std::string::npos);
       CHECK(styles.find("ShiftLauncherTheme") != std::string::npos);
       CHECK(styles.find("ShiftDriveTheme") != std::string::npos);
 

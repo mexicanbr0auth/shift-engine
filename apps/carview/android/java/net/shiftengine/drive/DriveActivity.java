@@ -52,10 +52,10 @@ public class DriveActivity extends SDLActivity {
     public static final String EXTRA_ENV_OVERRIDES = "net.shiftengine.drive.ENV_OVERRIDES";
     public static final String EXTRA_GAME_ID = "net.shiftengine.drive.GAME_ID";
 
-    private static final int COL_BG_OBSIDIAN = Color.parseColor("#0E1015");
-    private static final int COL_PILL_BG = Color.parseColor("#D8161922");
-    private static final int COL_PILL_BORDER = Color.parseColor("#B3E8195E");
-    private static final int COL_PILL_TEXT = Color.parseColor("#ECEFF4");
+    private static final int COL_BG_OBSIDIAN = Color.parseColor("#050506");
+    private static final int COL_PILL_BG = Color.parseColor("#D91C1C20");
+    private static final int COL_PILL_BORDER = Color.parseColor("#B3FFFFFF");
+    private static final int COL_PILL_TEXT = Color.parseColor("#FFFFFF");
 
     private boolean mRedirectingToSetup = false;
     private TextView mSetupPill = null;
@@ -304,6 +304,7 @@ public class DriveActivity extends SDLActivity {
                 Os.unsetenv("SHIFT_ANDROID_GPU_DRIVER");
                 Os.unsetenv("SHIFT_MALI_DIAGNOSTICS");
                 Os.unsetenv("SHIFT_MALI_BCN_MODE");
+                Os.unsetenv("SHIFT_TEXTURE_CODEC");
                 Os.unsetenv("SHIFT_GPU_WORLD");
                 Os.unsetenv("SHIFT_NO_TRANSFER_QUEUE");
                 Os.unsetenv("SHIFT_NO_COMPACT_HDR");
@@ -346,7 +347,9 @@ public class DriveActivity extends SDLActivity {
                     Os.unsetenv("SHIFT_MALI_TEXTURE_CACHE");
                 }
             }
-            Os.setenv("SHIFT_MALI_BCN_MODE", "software".equals(bcnMode) ? "software" : "auto", true);
+            Os.setenv("SHIFT_MALI_BCN_MODE",
+                    ("software".equals(bcnMode) || "rgba8".equals(bcnMode)) ? "software" : "auto", true);
+            Os.setenv("SHIFT_TEXTURE_CODEC", "software".equals(bcnMode) ? "rgba8" : bcnMode, true);
             if ("gpu".equals(gpuWorld)) Os.setenv("SHIFT_GPU_WORLD", "1", true);
             else if ("direct".equals(gpuWorld)) Os.setenv("SHIFT_GPU_WORLD", "0", true);
             if ("single".equals(vkQueue)) Os.setenv("SHIFT_NO_TRANSFER_QUEUE", "1", true);

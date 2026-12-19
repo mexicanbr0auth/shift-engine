@@ -84,7 +84,11 @@ struct LiveSettings {
   // Android / touchscreen driving controls (persisted in settings.txt).
   int touch_controls_mode = 0;   // 0=auto, 1=on, 2=off
   int touch_steer_mode = 0;      // 0=buttons, 1=thumbstick, 2=tilt
+#ifdef __ANDROID__
+  std::string touch_hud_preset = "minimal";  // D — Ultra Minimal
+#else
   std::string touch_hud_preset = "neon";
+#endif
   std::string touch_hud_primary;
   std::string touch_hud_secondary;
   bool touch_hud_fps = true;

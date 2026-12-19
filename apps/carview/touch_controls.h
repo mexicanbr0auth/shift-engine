@@ -136,6 +136,7 @@ struct TouchLayout {
   TouchRect btn_mode;  // cycles Buttons / Thumbstick / Tilt
   TouchRect btn_top_camera;
   TouchRect btn_top_reset;
+  TouchRect btn_menu;  // Ultra Minimal utility tray toggle (•••)
   TouchRect setup_pill;   // Android top-center safe-bar SETUP pill
   TouchRect performance;  // compact, optional frame-rate readout
 };
@@ -184,8 +185,12 @@ class TouchControls {
   TouchSteerMode steer_mode() const { return steer_mode_; }
   void cycle_steer_mode();
 
-  void set_hud_preset(TouchHudPreset preset) { hud_preset_ = preset; }
+  void set_hud_preset(TouchHudPreset preset) {
+    hud_preset_ = preset;
+    if (hud_preset_ != TouchHudPreset::kMinimal) utility_menu_open_ = false;
+  }
   TouchHudPreset hud_preset() const { return hud_preset_; }
+  bool utility_menu_open() const { return utility_menu_open_; }
   void set_show_fps(bool show) { show_fps_ = show; }
   bool show_fps() const { return show_fps_; }
   void set_hud_colors(uint32_t primary, uint32_t secondary) {
@@ -236,7 +241,8 @@ class TouchControls {
 
   // Computes aspect-ratio-aware layout (safe-area margins for phones, tablets, Odin).
   static inline TouchLayout compute_layout(float screen_w, float screen_h, TouchSafeInsets insets = {},
-                                           float user_scale = 1.0f) {
+                                           float user_scale = 1.0f,
+                                           TouchHudPreset preset = TouchHudPreset::kNeon) {
     TouchLayout lay;
     const float aspect = (screen_h > 1.0f) ? (screen_w / screen_h) : (16.0f / 9.0f);
     const float sc = std::clamp(user_scale, 0.80f, 1.30f);
@@ -331,6 +337,62 @@ class TouchControls {
     // Reset and photo occupy the final two slots in the center bar.
     lay.btn_reset = {row_x0 + 4 * (cw + cg), top_y0, row_x0 + 4 * (cw + cg) + cw, top_y1};
     lay.btn_photo = {row_x0 + 5 * (cw + cg), top_y0, row_x0 + 5 * (cw + cg) + cw, top_y1};
+
+    if (preset == TouchHudPreset::kMinimal) {
+      // D — Ultra Minimal: only driving pads, pause, the ••• utility toggle and
+      // a compact FPS pill stay on screen. Secondary actions move into a
+      // 3x3 tray under the toggle and are hit-tested only while it is open.
+      const float ultra_steer_d = 0.200f * sc;
+      const float ultra_steer_y1 = 1.0f - my_b;
+      const float ultra_steer_y0 = ultra_steer_y1 - ultra_steer_d;
+      const float ultra_steer_gap = 0.018f * sc;
+      lay.steer_left = {mx_l, ultra_steer_y0, mx_l + ultra_steer_d / aspect, ultra_steer_y1};
+      lay.steer_right = {lay.steer_left.x1 + ultra_steer_gap, ultra_steer_y0,
+                         lay.steer_left.x1 + ultra_steer_gap + ultra_steer_d / aspect, ultra_steer_y1};
+      lay.steer_zone = {0.0f, std::min(0.56f, ultra_steer_y0 - 0.06f), 0.45f, 1.0f};
+
+      const float ultra_tx1 = 1.0f - mx_r;
+      const float ultra_tx0 = ultra_tx1 - 0.095f * sc;
+      const float ultra_pedal_y1 = 1.0f - my_b;
+      lay.throttle = {ultra_tx0, ultra_pedal_y1 - 0.340f * sc, ultra_tx1, ultra_pedal_y1};
+      const float ultra_brake_d = 0.155f * sc;
+      const float ultra_bx1 = ultra_tx0 - 0.018f;
+      const float ultra_bx0 = ultra_bx1 - ultra_brake_d / aspect;
+      lay.brake = {ultra_bx0, ultra_pedal_y1 - ultra_brake_d, ultra_bx1, ultra_pedal_y1};
+      const float ultra_hb_d = 0.115f * sc;
+      const float ultra_hb_cx = 0.5f * (ultra_bx0 + ultra_bx1);
+      lay.handbrake = {ultra_hb_cx - ultra_hb_d / (2.0f * aspect), lay.brake.y0 - 0.020f - ultra_hb_d,
+                       ultra_hb_cx + ultra_hb_d / (2.0f * aspect), lay.brake.y0 - 0.020f};
+      lay.clutch = {sh_x0, lay.handbrake.y0, sh_x1, lay.handbrake.y1};
+      lay.shift_up = {sh_x0, lay.brake.y0 - 0.012f, sh_x1, lay.brake.y0 - 0.012f + sh_h};
+      lay.shift_down = {sh_x0, lay.shift_up.y1 + 0.014f, sh_x1, lay.shift_up.y1 + 0.014f + sh_h};
+
+      lay.btn_menu = {icon_x0, icon_y0, icon_x0 + icon_w, icon_y0 + icon_h};
+      lay.btn_pause = {icon_x0 + icon_w + icon_gap, icon_y0, icon_x0 + 2.0f * icon_w + icon_gap,
+                       icon_y0 + icon_h};
+      const float tray_w = (aspect <= 1.5f ? 0.078f : 0.060f) * sc;
+      const float tray_h = 0.064f * sc;
+      const float tray_gap = 0.008f * sc;
+      const float tray_x0 = mx_l;
+      const float tray_y0 = icon_y0 + icon_h + 0.018f;
+      auto tray_rect = [&](int col, int row) {
+        const float x0 = tray_x0 + float(col) * (tray_w + tray_gap);
+        const float y0 = tray_y0 + float(row) * (tray_h + tray_gap);
+        return TouchRect{x0, y0, x0 + tray_w, y0 + tray_h};
+      };
+      lay.btn_mode = tray_rect(0, 0);
+      lay.btn_rewind = tray_rect(1, 0);
+      lay.btn_radio = tray_rect(2, 0);
+      lay.btn_map = tray_rect(0, 1);
+      lay.btn_reset = tray_rect(1, 1);
+      lay.btn_photo = tray_rect(2, 1);
+      lay.btn_top_camera = tray_rect(0, 2);
+      lay.btn_top_reset = tray_rect(1, 2);
+      lay.btn_look = tray_rect(2, 2);
+      lay.btn_camera = {};  // CAM lives once in the tray; no duplicate side button.
+      lay.performance = {1.0f - in_r - 0.124f, std::max(0.008f, in_t + 0.010f), 1.0f - in_r - 0.012f,
+                         std::max(0.008f, in_t + 0.065f)};
+    }
     return lay;
   }
 
@@ -370,8 +432,9 @@ class TouchControls {
   }
 
   static inline void hud_safe_rects(float screen_w, float screen_h, TouchRect& minimap_out, TouchRect& tach_out,
-                                    TouchSafeInsets insets = {}, float user_scale = 1.0f) {
-    const TouchLayout lay = compute_layout(screen_w, screen_h, insets, user_scale);
+                                    TouchSafeInsets insets = {}, float user_scale = 1.0f,
+                                    TouchHudPreset preset = TouchHudPreset::kNeon) {
+    const TouchLayout lay = compute_layout(screen_w, screen_h, insets, user_scale, preset);
     const float aspect = (screen_h > 1.0f) ? (screen_w / screen_h) : (16.0f / 9.0f);
     const float mx = lay.steer_left.x0;
     // Leave 0.048 vertical clearance above steer pads so the GPS distance pin
@@ -380,7 +443,8 @@ class TouchControls {
     const float tach_gap = 0.032f;
 
     const float mm_y1 = lay.steer_left.y0 - mm_gap;
-    float mm_h = std::min(0.24f, std::max(0.14f, mm_y1 - (lay.btn_mode.y1 + 0.04f)));
+    const float mm_top_bound = preset == TouchHudPreset::kMinimal ? lay.btn_pause.y1 : lay.btn_mode.y1;
+    float mm_h = std::min(0.24f, std::max(0.14f, mm_y1 - (mm_top_bound + 0.04f)));
     float mm_w = mm_h / std::max(0.5f, aspect);
     // Clamp width on narrow portrait screens so minimap & tach stay cleanly separated.
     if (mm_w > 0.42f) {
@@ -423,6 +487,7 @@ class TouchControls {
   void clear_fingers() {
     fingers_.clear();
     out_ = {};
+    utility_menu_open_ = false;
   }
 
   // Updates accelerometer/gyro roll angle (radians; positive = right turn) for Tilt mode.
@@ -466,6 +531,7 @@ class TouchControls {
     kRewind,
     kRadio,
     kMode,
+    kMenu,
   };
 
   struct Finger {
@@ -481,7 +547,12 @@ class TouchControls {
 
   TouchVisibility visibility_ = TouchVisibility::kAuto;
   TouchSteerMode steer_mode_ = TouchSteerMode::kButtons;
+#ifdef __ANDROID__
+  TouchHudPreset hud_preset_ = TouchHudPreset::kMinimal;  // D — Ultra Minimal is the Android default.
+#else
   TouchHudPreset hud_preset_ = TouchHudPreset::kNeon;
+#endif
+  bool utility_menu_open_ = false;
   bool show_fps_ = true;
   bool glow_enabled_ = true;
   uint32_t hud_primary_ = 0;

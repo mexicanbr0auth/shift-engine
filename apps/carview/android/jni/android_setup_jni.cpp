@@ -625,8 +625,10 @@ Java_net_shiftengine_drive_SetupBridge_nativeSystemVulkanInfo(JNIEnv* env, jclas
   if (info.driver_properties_queried) text << " | driverID: " << int(info.driver.driverID);
   else text << " | driverID: not queried";
   if (info.driver_properties_queried && info.driver.driverInfo[0]) text << "\nDriver info: " << info.driver.driverInfo;
-  text << "\nRenderer Vulkan 1.3 requirements: " << yes_no(info.renderer_vulkan13_compatible)
-       << " (Vulkan 1.3 + dynamicRendering + synchronization2)"
+  text << "\nRenderer compatible: " << yes_no(info.renderer_compatible)
+       << " (Vulkan 1.1+; dynamicRendering=" << yes_no(info.dynamic_rendering)
+       << ", synchronization2=" << yes_no(info.synchronization2)
+       << ", legacy Vulkan 1.1 path=" << yes_no(info.legacy_vulkan11) << ")"
        << "\nFeatures: BC " << yes_no(info.features.textureCompressionBC == VK_TRUE)
        << ", ETC2/EAC " << yes_no(info.features.textureCompressionETC2 == VK_TRUE)
        << ", ASTC LDR " << yes_no(info.features.textureCompressionASTC_LDR == VK_TRUE)

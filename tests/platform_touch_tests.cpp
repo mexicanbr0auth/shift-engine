@@ -424,6 +424,52 @@ void test_android_touch_parity_fixes() {
   std::printf("  [ok] Android touch P0-P2 fixes (20:9 HudLayout, safe insets, blind wake, Activate, slide, tilt)\n");
 }
 
+
+void test_ultra_minimal_touch_hud() {
+  carview::TouchHudPreset preset = carview::TouchHudPreset::kNeon;
+  assert(carview::parse_touch_hud_preset("ultra-minimal", preset) &&
+         preset == carview::TouchHudPreset::kMinimal);
+
+  const float w = 1600.0f, h = 720.0f;
+  const auto neon = carview::TouchControls::compute_layout(w, h, {}, 1.0f, carview::TouchHudPreset::kNeon);
+  const auto ultra = carview::TouchControls::compute_layout(w, h, {}, 1.0f, carview::TouchHudPreset::kMinimal);
+  assert(ultra.btn_menu.x1 < ultra.btn_pause.x0);
+  assert(ultra.btn_mode.y0 > ultra.btn_menu.y1);       // utilities live in the tray below •••
+  assert(ultra.btn_camera.w() == 0.0f);                // no duplicate CAM side button
+  assert(ultra.performance.w() < neon.performance.w());  // compact FPS pill
+  assert(ultra.steer_left.h() > neon.steer_left.h());    // larger ghost steering targets
+  assert(ultra.throttle.h() > neon.throttle.h());
+
+  carview::TouchControls tc;
+  tc.set_visibility(carview::TouchVisibility::kAlwaysOn);
+  tc.set_hud_preset(carview::TouchHudPreset::kMinimal);
+  assert(!tc.utility_menu_open());
+  // Tray actions are inert while ••• is closed.
+  assert(!tc.on_finger_down(1, ultra.btn_map.cx(), ultra.btn_map.cy(), w, h, 1.0));
+  assert(!tc.consume_actions().map);
+  tc.on_finger_up(1, 1.1);
+  // Open tray, fire MAP, tray closes.
+  assert(tc.on_finger_down(2, ultra.btn_menu.cx(), ultra.btn_menu.cy(), w, h, 1.2));
+  tc.on_finger_up(2, 1.3);
+  assert(tc.utility_menu_open());
+  assert(tc.on_finger_down(3, ultra.btn_map.cx(), ultra.btn_map.cy(), w, h, 1.4));
+  assert(tc.consume_actions().map);
+  assert(!tc.utility_menu_open());
+  tc.on_finger_up(3, 1.5);
+  // Mode cycling keeps the tray open for BTN/STICK/TILT feedback.
+  assert(tc.on_finger_down(4, ultra.btn_menu.cx(), ultra.btn_menu.cy(), w, h, 1.6));
+  tc.on_finger_up(4, 1.7);
+  assert(tc.on_finger_down(5, ultra.btn_mode.cx(), ultra.btn_mode.cy(), w, h, 1.8));
+  assert(tc.steer_mode() == carview::TouchSteerMode::kThumbstick);
+  assert(tc.utility_menu_open());
+  tc.on_finger_up(5, 1.9);
+
+  carview::ui::List list;
+  tc.build_overlay(list, w, h, 2.0, false, nullptr, 60.0);
+  assert(!list.empty());
+  std::printf("  [ok] Ultra Minimal touch HUD layout, utility tray and compact FPS pill\n");
+}
+
 }  // namespace
 
 int main() {
@@ -431,6 +477,7 @@ int main() {
   test_touch_layout_aspects();
   test_touch_multitouch_buttons_and_pedals();
   test_touch_thumbstick_tilt_and_overlay();
+  test_ultra_minimal_touch_hud();
   test_android_touch_parity_fixes();
   test_android_presets_and_turnip();
   test_macos_shortcuts_and_portable();

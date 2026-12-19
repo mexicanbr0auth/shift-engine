@@ -1,5 +1,7 @@
 #include "multi_game_gpu.h"
 #include "mali_diagnostics.h"
+#include "texture_codec.h"
+#include "fh1data/native_cache.h"
 #include "contact_shadow_frag_spv.h"
 #include "contact_shadow_vert_spv.h"
 #include "glow_frag_spv.h"
@@ -24,13 +26,17 @@
 #include "vulkan_texture_formats.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
 #include <initializer_list>
+#include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -5182,13 +5188,22 @@ void MultiGameGpuHost::shutdown() {
 }
 
 bool MultiGameGpuHost::upload_rgba_image(const std::vector<fh1::RgbaImage>& levels, bool srgb, Renderer::Image& out,
-                                         std::string& error, VkComponentMapping components) {
+                                         std::string& error, VkComponentMapping components,
+                                         uint32_t channels, VkFormat block_format) {
   if (levels.empty() || levels[0].width == 0 || levels[0].height == 0) {
     error = "empty RGBA image";
     return false;
   }
   const uint32_t mip_count = uint32_t(levels.size());
-  const VkFormat fmt = srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+  if (block_format == VK_FORMAT_UNDEFINED && channels != 1 && channels != 2 && channels != 4) {
+    error = "invalid decoded texture channel count";
+    return false;
+  }
+  const VkFormat fmt = block_format != VK_FORMAT_UNDEFINED ? block_format
+                       : channels == 1   ? VK_FORMAT_R8_UNORM
+                       : channels == 2 ? VK_FORMAT_R8G8_UNORM
+                                       : srgb ? VK_FORMAT_R8G8B8A8_SRGB
+                                              : VK_FORMAT_R8G8B8A8_UNORM;
   VkDeviceSize total_bytes = 0;
   for (const auto& lv : levels) total_bytes += lv.rgba.size();
 
@@ -5300,23 +5315,119 @@ bool MultiGameGpuHost::upload_world_texture_image(const fh1::WorldTexture& wtex,
   const VkFormat fmt = vk_format_for_world_tex(format, srgb);
   const uint32_t mip_count = uint32_t(blevels.size());
   const auto& base = blevels[0];
-  if (is_bc && (force_software_bcn_decode() || !r_.bc_compression_supported() ||
+  const TextureCodecMode codec_mode = texture_codec_mode();
+  const bool color_bc = format == fh1::XdsBlockFormat::kBc1 || format == fh1::XdsBlockFormat::kBc2 ||
+                        format == fh1::XdsBlockFormat::kBc3;
+  const VkFormat etc2_fmt = srgb ? VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK
+                                 : VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK;
+  const VkFormat astc_fmt = srgb ? VK_FORMAT_ASTC_4x4_SRGB_BLOCK : VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
+  const bool want_etc2 = codec_mode == TextureCodecMode::kEtc2 && color_bc &&
+                         r_.etc2_compression_supported() &&
+                         sampled_texture_supported(r_.physical_, etc2_fmt, base.width, base.height, mip_count);
+  const bool want_astc = codec_mode == TextureCodecMode::kAstc && color_bc &&
+                         r_.astc_compression_supported() &&
+                         sampled_texture_supported(r_.physical_, astc_fmt, base.width, base.height, mip_count);
+  if (is_bc && (want_etc2 || want_astc || force_software_bcn_decode() ||
+                codec_mode == TextureCodecMode::kRgba8 || !r_.bc_compression_supported() ||
                 !sampled_texture_supported(r_.physical_, fmt, base.width, base.height, mip_count))) {
     const bool color = srgb && format != fh1::XdsBlockFormat::kBc4 && format != fh1::XdsBlockFormat::kBc5;
-    const auto dst_format = vk_format_for_world_tex(fh1::XdsBlockFormat::kRgba8, color);
+#if defined(__ANDROID__)
+    const uint32_t channels = format == fh1::XdsBlockFormat::kBc4    ? 1u
+                              : format == fh1::XdsBlockFormat::kBc5 ? 2u
+                                                                    : 4u;
+#else
+    const uint32_t channels = 4u;
+#endif
+    const VkFormat dst_format = want_etc2 ? etc2_fmt
+                                : want_astc ? astc_fmt
+                                : channels == 1   ? VK_FORMAT_R8_UNORM
+                                : channels == 2 ? VK_FORMAT_R8G8_UNORM
+                                                : vk_format_for_world_tex(fh1::XdsBlockFormat::kRgba8, color);
     if (!sampled_texture_supported(r_.physical_, dst_format, base.width, base.height, mip_count)) {
       error = "no supported format for WorldTexture";
       return false;
     }
+    const bool transcode = want_etc2 || want_astc;
+    const auto transcode_start = std::chrono::steady_clock::now();
+    if (transcode)
+      mali_log("world transcode start %s %ux%u mips=%u", want_etc2 ? "ETC2" : "ASTC",
+               base.width, base.height, mip_count);
+    // Persistent transcode cache: without it every world load re-encodes
+    // every texture and presents as a long black screen.
+    std::optional<fh1::NativeCache> cache;
+    std::string cache_key;
+    uint64_t fingerprint = 0;
+    std::vector<uint8_t> cached;
+    size_t encoded_bytes = 0;
+    if (transcode) {
+      for (const auto& level : blevels) encoded_bytes += block_texture_bytes(level.width, level.height);
+      const char* cache_dir = std::getenv("SHIFT_MALI_TEXTURE_CACHE");
+      if (cache_dir && *cache_dir && encoded_bytes <= 16u * 1024u * 1024u) {
+        cache.emplace(cache_dir);
+        cache_key = std::string(want_etc2 ? "world-etc2-v1/" : "world-astc4x4-v1/") +
+                    std::to_string(uint32_t(format)) + '/' + std::to_string(base.width) + 'x' +
+                    std::to_string(base.height) + '/' + std::to_string(mip_count) +
+                    (color ? "/srgb/" : "/unorm/");
+        fingerprint = fh1::native_cache_hash64(cache_key);
+        for (const auto& level : blevels)
+          fingerprint = fh1::native_cache_hash64(level.blocks, fingerprint);
+        cache_key += std::to_string(fingerprint);
+        if (!(cache->get(fh1::NativeCacheKind::kTexture2Tier, cache_key, fingerprint, cached) &&
+              cached.size() == encoded_bytes))
+          cached.clear();
+      }
+    }
     std::vector<fh1::RgbaImage> decoded;
     decoded.reserve(blevels.size());
+    size_t cache_offset = 0;
     for (const auto& level : blevels) {
-      if (!fh1::decode_linear_bc_level(format, level.width, level.height, level.blocks, decoded.emplace_back())) {
+      fh1::RgbaImage image;
+      image.width = level.width;
+      image.height = level.height;
+      if (transcode && !cached.empty()) {
+        const size_t bytes = block_texture_bytes(level.width, level.height);
+        image.rgba.assign(cached.begin() + cache_offset, cached.begin() + cache_offset + bytes);
+        cache_offset += bytes;
+        decoded.push_back(std::move(image));
+        continue;
+      }
+      if (!fh1::decode_linear_bc_level(format, level.width, level.height, level.blocks, image)) {
         error = "invalid BC mip for WorldTexture";
         return false;
       }
+      if (want_etc2) {
+        image.rgba = encode_etc2_rgba(image.rgba.data(), level.width, level.height);
+      } else if (want_astc) {
+        image.rgba = encode_astc_4x4(image.rgba.data(), level.width, level.height);
+      } else if (channels != 4) {
+        std::vector<uint8_t> compact(size_t(level.width) * level.height * channels);
+        for (size_t px = 0, count = size_t(level.width) * level.height; px < count; ++px)
+          for (uint32_t c = 0; c < channels; ++c)
+            compact[px * channels + c] = image.rgba[px * 4 + c];
+        image.rgba = std::move(compact);
+      }
+      decoded.push_back(std::move(image));
     }
-    return upload_rgba_image(decoded, color, out, error, components);
+    if (transcode) {
+      static std::atomic<uint64_t> transcode_count{0};
+      const uint64_t n = ++transcode_count;
+      const double ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - transcode_start)
+                            .count();
+      mali_log("world transcode #%llu %s %ux%u mips=%u %.1f ms cache=%s",
+               (unsigned long long)n, want_etc2 ? "ETC2" : "ASTC", base.width, base.height,
+               mip_count, ms, cached.empty() ? "miss" : "hit");
+      if (cache && cached.empty()) {
+        std::vector<uint8_t> all;
+        all.reserve(encoded_bytes);
+        for (const auto& level : decoded) all.insert(all.end(), level.rgba.begin(), level.rgba.end());
+        static std::mutex cache_write_mutex;
+        std::lock_guard lock(cache_write_mutex);
+        cache->put(fh1::NativeCacheKind::kTexture2Tier, cache_key, fingerprint, all);
+      }
+    }
+    return upload_rgba_image(decoded, color, out, error, components, channels,
+                             transcode ? dst_format : VK_FORMAT_UNDEFINED);
   }
   VkDeviceSize total_bytes = 0;
   for (const auto& lv : blevels) total_bytes += lv.blocks.size();

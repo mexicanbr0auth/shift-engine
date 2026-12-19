@@ -625,12 +625,17 @@ bool draw_pause_screen(ui::List& l, const DriveHud& st, const PauseScreenHud& ps
       l.frame(cx-panel_w*0.5f, top, cx+panel_w*0.5f, top+panel_h, ui::rgba(0,217,255,180), 2.0f, 18.0f);
       const float scale = std::clamp(h/720.0f, 0.8f, 1.5f);
       l.text(cx, top+28*scale, "ONLINE FREEROAM", ui4::style(ui::Font::kD, 23*scale, ui4::kWhite, ui::Align::kCenter));
-      float y = top+78*scale;
-      for (size_t i=0; i<ps.network_lines.size(); ++i, y+=35*scale) {
+      float y = top+72*scale;
+      const float row_step = ps.network_lines.size() > 9 ? 29*scale : 35*scale;
+      for (size_t i=0; i<ps.network_lines.size(); ++i, y+=row_step) {
         const bool selected = int(i)==ps.network_selection;
         if (selected) l.rect(cx-panel_w*0.43f, y-5*scale, cx+panel_w*0.43f, y+27*scale, ui::rgba(30,70,100,170), 7*scale);
         l.text(cx-panel_w*0.39f, y, ps.network_lines[i], ui4::style(ui::Font::kD, 15*scale, selected ? ui::rgba(0,217,255) : ui4::kWhite, ui::Align::kLeft));
+#ifdef __ANDROID__
+        if (i < 9) l.add_hit(cx-panel_w*0.43f, y-6*scale, cx+panel_w*0.43f, y+row_step-6*scale, ui::kHitRow, int(i));
+#else
         if (i < 6) l.add_hit(cx-panel_w*0.43f, y-6*scale, cx+panel_w*0.43f, y+29*scale, ui::kHitRow, int(i));
+#endif
       }
       ui4::button_bar(l, {{"A", "SELECT / EDIT"}, {"B", "BACK"}}, w, h);
       return true;

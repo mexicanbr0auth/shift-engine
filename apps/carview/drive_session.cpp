@@ -9,6 +9,7 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <random>
 #include <iomanip>
@@ -371,7 +372,22 @@ DriveSession::DriveSession(DriveApp& a, DriveWorldHost& h)
 
 
 
+namespace {
+std::filesystem::path netplay_relay_file(const std::filesystem::path& save_path) {
+  return save_path.has_parent_path() ? save_path.parent_path() / "netplay_relay.txt"
+                                     : std::filesystem::path{};
+}
+}  // namespace
+
 void DriveSession::netplay_refresh_network_status() {
+  if (!netplay_relay_loaded) {
+    netplay_relay_loaded = true;
+    if (const auto file = netplay_relay_file(app.save_path); !file.empty()) {
+      std::ifstream in(file);
+      std::string line;
+      if (std::getline(in, line) && !line.empty()) netplay_relay_address = line;
+    }
+  }
   using Clock = std::chrono::steady_clock;
   const uint64_t now = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count());
   if (netplay_last_interface_scan_us && now - netplay_last_interface_scan_us < 2000000) return;
@@ -414,13 +430,30 @@ void DriveSession::netplay_refresh_network_status() {
 #endif
 }
 
-bool DriveSession::netplay_host(std::string* error) {
+bool DriveSession::netplay_host(std::string* error, bool public_relay) {
   netplay_disconnect();
   const auto seed = uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
   std::random_device rd;
   netplay_session = (seed ^ (uint64_t(rd()) << 32) ^ uint64_t(rd())) | 1u;
   netplay_peer = 1;
-  if (!netplay_transport.open_host(38741, netplay_session, netplay_peer, error)) {
+  drive::netplay::TransportOptions netplay_options;
+#ifdef __ANDROID__
+  netplay_options.secure_v2 = true;
+#endif
+  if (public_relay) {
+    if (netplay_relay_address.empty()) {
+      if (error) *error = "Enter the relay IPv4 (your AWS server) first";
+      netplay_status = "Relay IPv4 required for public hosting";
+      netplay_session = 0;
+      return false;
+    }
+    netplay_options.relay_ipv4 = netplay_relay_address;
+    if (const auto file = netplay_relay_file(app.save_path); !file.empty()) {
+      std::ofstream out(file);
+      out << netplay_relay_address << "\n";
+    }
+  }
+  if (!netplay_transport.open_host(38741, netplay_session, netplay_peer, error, netplay_options)) {
     netplay_status = error && !error->empty() ? *error : "Could not open UDP port 38741";
     netplay_session = 0;
     return false;
@@ -434,11 +467,13 @@ bool DriveSession::netplay_host(std::string* error) {
   netplay_states.clear();
   netplay_have_remote = false;
   netplay_sequence = 0;
-  netplay_status = "Hosting; waiting for peer on UDP 38741";
+  netplay_status = public_relay
+                       ? "Hosting PUBLIC via relay; share the session code"
+                       : "Hosting; waiting for peer on UDP 38741 (LAN or ZeroTier)";
   return true;
 }
 
-bool DriveSession::netplay_join(std::string* error) {
+bool DriveSession::netplay_join(std::string* error, bool public_relay) {
   netplay_disconnect();
   char* end = nullptr;
   const uint64_t session = std::strtoull(netplay_code.c_str(), &end, 16);
@@ -449,7 +484,25 @@ bool DriveSession::netplay_join(std::string* error) {
   }
   netplay_session = session;
   netplay_peer = 2;
-  if (!netplay_transport.open_join(netplay_address, 38741, netplay_session, netplay_peer, error)) {
+  drive::netplay::TransportOptions netplay_options;
+#ifdef __ANDROID__
+  netplay_options.secure_v2 = true;
+#endif
+  if (public_relay) {
+    if (netplay_relay_address.empty()) {
+      if (error) *error = "Enter the relay IPv4 (your AWS server) first";
+      netplay_status = "Relay IPv4 required for public join";
+      netplay_session = 0;
+      return false;
+    }
+    netplay_options.relay_ipv4 = netplay_relay_address;
+    if (const auto file = netplay_relay_file(app.save_path); !file.empty()) {
+      std::ofstream out(file);
+      out << netplay_relay_address << "\n";
+    }
+  }
+  if (!netplay_transport.open_join(netplay_address, 38741, netplay_session, netplay_peer, error,
+                                   netplay_options)) {
     netplay_status = error && !error->empty() ? *error : "Could not connect to host";
     netplay_session = 0;
     return false;
@@ -457,11 +510,50 @@ bool DriveSession::netplay_join(std::string* error) {
   netplay_states.clear();
   netplay_have_remote = false;
   netplay_sequence = 0;
-  netplay_status = "Joining; waiting for host state";
+  netplay_status = "Joining; handshaking with host";
+  return true;
+}
+
+namespace {
+// Fixed session for automatic LAN play: both phones derive the same code,
+// so nobody types anything. LAN-only convenience; manual host/join keep
+// random codes for private sessions.
+constexpr uint64_t kNetplayAutoSession = 0x5348494654415554ull;  // "SHIFTAUT"
+constexpr const char* kNetplayAutoCode = "5348494654415554";
+}  // namespace
+
+bool DriveSession::netplay_auto(std::string* error) {
+  netplay_disconnect();
+  netplay_code = kNetplayAutoCode;
+  if (!netplay_discovery.start(38741, error)) {
+    netplay_status = error && !error->empty() ? *error : "LAN discovery failed";
+    return false;
+  }
+  netplay_auto_searching = true;
+  // Random 2.5-5s election window: if both phones tap Auto together, the
+  // one whose window ends first hosts and the other discovers it.
+  std::random_device rd;
+  const uint64_t window_us = 2500000ull + (uint64_t(rd()) % 2500000ull);
+  const uint64_t now = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
+                                    std::chrono::steady_clock::now().time_since_epoch())
+                                    .count());
+  netplay_auto_deadline_us = now + window_us;
+  netplay_status = "Auto: searching LAN for another player...";
+  return true;
+}
+
+bool DriveSession::netplay_find_lan(std::string* error) {
+  if (!netplay_discovery.start(38741, error)) {
+    netplay_status = error && !error->empty() ? *error : "LAN discovery failed";
+    return false;
+  }
+  netplay_status = "Searching LAN for host (same Wi-Fi)...";
   return true;
 }
 
 void DriveSession::netplay_disconnect() {
+  netplay_auto_searching = false;
+  netplay_discovery.close();
   netplay_transport.close();
   netplay_states.clear();
   netplay_have_remote = false;
@@ -472,15 +564,60 @@ void DriveSession::netplay_disconnect() {
 }
 
 void DriveSession::netplay_update() {
-  if (!netplay_session || app.race || app.campaign.ftc_active() || host.room_world != HubRoom::kNone) return;
   using Clock = std::chrono::steady_clock;
   const uint64_t now = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count());
+  if (netplay_discovery.active() || netplay_auto_searching) {
+    if (netplay_auto_searching && !netplay_discovery.active() && now < netplay_auto_deadline_us)
+      netplay_discovery.start(38741, nullptr);  // discovery self-closes after 4s
+    const auto found = netplay_discovery.poll();
+    if (!found.empty()) {
+      netplay_address = found.front().ipv4;
+      if (netplay_auto_searching) {
+        netplay_auto_searching = false;
+        netplay_discovery.close();
+        netplay_code = kNetplayAutoCode;
+        std::string err;
+        if (netplay_join(&err)) {
+          netplay_status = "Auto: joining " + netplay_address + "...";
+        }
+      } else {
+        netplay_status = "LAN host found: " + netplay_address + " - enter code, then Join";
+      }
+    } else if (netplay_auto_searching && now >= netplay_auto_deadline_us) {
+      // Nobody hosting: become the host with the fixed auto session.
+      netplay_auto_searching = false;
+      netplay_discovery.close();
+      netplay_session = kNetplayAutoSession;
+      netplay_peer = 1;
+      drive::netplay::TransportOptions opts;
+#ifdef __ANDROID__
+      opts.secure_v2 = true;
+#endif
+      std::string err;
+      if (netplay_transport.open_host(38741, netplay_session, netplay_peer, &err, opts)) {
+        netplay_code = kNetplayAutoCode;
+        netplay_states.clear();
+        netplay_have_remote = false;
+        netplay_sequence = 0;
+        netplay_status = "Auto: hosting; waiting for the other phone to tap Auto connect";
+      } else {
+        netplay_session = 0;
+        netplay_status = err.empty() ? "Auto: could not open UDP 38741" : err;
+      }
+    } else if (!netplay_discovery.active() && !netplay_auto_searching && netplay_address.empty()) {
+      netplay_status = "No LAN host found; check same Wi-Fi or use ZeroTier IP";
+    }
+  }
+  if (!netplay_session) return;
+  netplay_transport.poll();
   drive::netplay::VehicleState received{};
   if (netplay_transport.receive(received) && netplay_states.push(received, now)) {
     netplay_remote = received;
     netplay_have_remote = true;
   }
-  if (!netplay_next_send_us || now >= netplay_next_send_us) {
+  const bool can_send_state =
+      !app.race && !app.campaign.ftc_active() && host.room_world == HubRoom::kNone && !menu.open;
+  if (can_send_state && (!netplay_next_send_us || now >= netplay_next_send_us)) {
     const auto p = vehicle.position();
     const auto f = drive::rotate(vehicle.orientation(), {0, 0, 1});
     drive::netplay::VehicleState state{};
@@ -494,15 +631,26 @@ void DriveSession::netplay_update() {
     netplay_transport.send(state);
     netplay_next_send_us = now + 50000;  // 20 Hz snapshots, non-blocking UDP.
   }
-  if (netplay_states.fresh(now)) {
-    netplay_status = netplay_transport.connected() ? "Connected; remote car synchronized" : "Receiving remote car";
+  const auto stats = netplay_transport.stats();
+  char stat_buf[96]{};
+  if (stats.rtt_ms >= 0) {
+    std::snprintf(stat_buf, sizeof(stat_buf), " | ping %.0f ms | loss %.0f%%", stats.rtt_ms,
+                  stats.loss_pct);
+  }
+  if (netplay_states.fresh(now, 3000000)) {
+    netplay_status = std::string("Connected; remote car synchronized") + stat_buf;
     drive::netplay::VehicleState sample{};
-    if (netplay_states.sample(now > 100000 ? now - 100000 : 0, sample)) {
+    if (netplay_states.sample_extrapolated(now > 100000 ? now - 100000 : 0, sample)) {
       netplay_remote = sample;
       netplay_have_remote = true;
     }
-  } else if (netplay_transport.connected()) {
-    netplay_status = "Peer timed out; reconnect from this screen";
+  } else if (stats.state == drive::netplay::LinkState::kStale) {
+    netplay_status = "Peer silent; auto-reconnecting...";
+    netplay_have_remote = false;
+  } else if (stats.state == drive::netplay::LinkState::kHandshaking) {
+    netplay_status = "Handshaking with host (check IP + session code)...";
+  } else if (netplay_peer == 1 && stats.state == drive::netplay::LinkState::kWaiting) {
+    netplay_status = "Hosting; waiting for peer on UDP 38741 (LAN or ZeroTier)";
   }
 }
 
@@ -1056,7 +1204,11 @@ void DriveSession::init_session() {
         app.touch_controls.set_haptics(boot_live_settings.touch_haptics);
         app.touch_controls.set_show_shift_paddles(boot_live_settings.controls.assists.shifting > 0);
         app.touch_controls.set_show_clutch(boot_live_settings.controls.assists.shifting == 2);
+        #ifdef __ANDROID__
+        TouchHudPreset touch_hud_preset = TouchHudPreset::kMinimal;
+#else
         TouchHudPreset touch_hud_preset = TouchHudPreset::kNeon;
+#endif
         if (parse_touch_hud_preset(boot_live_settings.touch_hud_preset, touch_hud_preset))
           app.touch_controls.set_hud_preset(touch_hud_preset);
         uint32_t touch_hud_color = 0;

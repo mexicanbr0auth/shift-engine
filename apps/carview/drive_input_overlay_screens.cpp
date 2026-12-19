@@ -122,6 +122,31 @@ void DriveSession::persist_slice12_settings() {
 bool DriveSession::handle_dev_overlays_event(const SDL_Event& e) {
             if (slice12.trainer_overlay.is_open()) {
               bool handled = false;
+              auto trainer_step = [&](int by) {
+                const bool prev_ft = slice12.trainer.config.fast_travel_anywhere;
+                slice12.trainer_overlay.step(by, slice12.trainer);
+                app.trainer_any_car_in_any_event = slice12.trainer.config.any_car_in_any_event;
+                if (slice12.trainer.config.fast_travel_anywhere != prev_ft) save_due = true;
+                persist_slice12_settings();
+                app.audio_host.trigger_ui(audio::UiCue::kMove);
+                handled = true;
+              };
+              auto trainer_activate = [&]() {
+                const bool prev_ft = slice12.trainer.config.fast_travel_anywhere;
+                const auto res = slice12.trainer_overlay.activate(
+                    slice12.trainer, app.career.credits, app.career.wristband_points, app.collected_wristband,
+                    double(SDL_GetTicksNS()) * 1e-9, bool(app.race));
+                app.trainer_any_car_in_any_event = slice12.trainer.config.any_car_in_any_event;
+                if (res.credits_changed || res.wristband_changed ||
+                    slice12.trainer.config.fast_travel_anywhere != prev_ft) {
+                  save_due = true;
+                }
+                persist_slice12_settings();
+                if (!res.message.empty()) notice = res.message, notice_until = vehicle.time() + 3.0;
+                if (res.close_overlay) slice12.trainer_overlay.close();
+                app.audio_host.trigger_ui(audio::UiCue::kAccept);
+                handled = true;
+              };
               const carview::Nav nv = carview::nav_from_sdl(e);
               const bool close_k = (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.key == SDLK_F10);
               const bool tab_l = (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_Q) ||
@@ -151,29 +176,66 @@ bool DriveSession::handle_dev_overlays_event(const SDL_Event& e) {
                 app.audio_host.trigger_ui(audio::UiCue::kMove);
                 handled = true;
               } else if (nv == carview::Nav::kLeft || nv == carview::Nav::kRight) {
-                const bool prev_ft = slice12.trainer.config.fast_travel_anywhere;
-                slice12.trainer_overlay.step(nv == carview::Nav::kLeft ? -1 : 1, slice12.trainer);
-                app.trainer_any_car_in_any_event = slice12.trainer.config.any_car_in_any_event;
-                if (slice12.trainer.config.fast_travel_anywhere != prev_ft) save_due = true;
-                persist_slice12_settings();
+                trainer_step(nv == carview::Nav::kLeft ? -1 : 1);
+              } else if (nv == carview::Nav::kAccept) {
+                trainer_activate();
+              }
+#ifdef __ANDROID__
+              // Touch arrives here as synthesized mouse events (drive_input_loop).
+              // The blade UI already registers tab/row/step hit zones; wire them up.
+              if (!handled && e.type == SDL_EVENT_MOUSE_MOTION) {
+                carview::ui::HitZone hz{};
+                if (ui_mouse_hit(e.motion.x, e.motion.y, hz) && hz.index >= 0 &&
+                    (hz.group == carview::ui::kHitRow || hz.group == carview::ui::kHitStepLeft ||
+                     hz.group == carview::ui::kHitStepRight) &&
+                    slice12.trainer_overlay.selected_row() != hz.index) {
+                  slice12.trainer_overlay.select_row(hz.index);
+                  app.audio_host.trigger_ui(audio::UiCue::kMove);
+                  handled = true;
+                }
+              } else if (!handled && e.type == SDL_EVENT_MOUSE_WHEEL) {
+                slice12.trainer_overlay.move(e.wheel.y > 0 ? -1 : 1);
                 app.audio_host.trigger_ui(audio::UiCue::kMove);
                 handled = true;
-              } else if (nv == carview::Nav::kAccept) {
-                const bool prev_ft = slice12.trainer.config.fast_travel_anywhere;
-                const auto res = slice12.trainer_overlay.activate(
-                    slice12.trainer, app.career.credits, app.career.wristband_points, app.collected_wristband,
-                    double(SDL_GetTicksNS()) * 1e-9, bool(app.race));
-                app.trainer_any_car_in_any_event = slice12.trainer.config.any_car_in_any_event;
-                if (res.credits_changed || res.wristband_changed ||
-                    slice12.trainer.config.fast_travel_anywhere != prev_ft) {
-                  save_due = true;
+              } else if (!handled && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                if (e.button.button == SDL_BUTTON_RIGHT) {
+                  slice12.trainer_overlay.close();
+                  app.audio_host.trigger_ui(audio::UiCue::kCancel);
+                  handled = true;
+                } else if (e.button.button == SDL_BUTTON_LEFT) {
+                  carview::ui::HitZone hz{};
+                  if (ui_mouse_hit(e.button.x, e.button.y, hz)) {
+                    if (hz.group == carview::ui::kHitCancel) {
+                      slice12.trainer_overlay.close();
+                      app.audio_host.trigger_ui(audio::UiCue::kCancel);
+                      handled = true;
+                    } else if (hz.group == carview::ui::kHitTab && hz.index >= 0 &&
+                               hz.index < int(carview::TrainerOverlay::Tab::kCount)) {
+                      slice12.trainer_overlay.set_tab(carview::TrainerOverlay::Tab(hz.index));
+                      app.audio_host.trigger_ui(audio::UiCue::kMove);
+                      handled = true;
+                    } else if ((hz.group == carview::ui::kHitStepLeft ||
+                                hz.group == carview::ui::kHitStepRight) && hz.index >= 0) {
+                      slice12.trainer_overlay.select_row(hz.index);
+                      trainer_step(hz.group == carview::ui::kHitStepLeft ? -1 : 1);
+                    } else if (hz.group == carview::ui::kHitRow && hz.index >= 0) {
+                      const bool was_selected = slice12.trainer_overlay.selected_row() == hz.index;
+                      slice12.trainer_overlay.select_row(hz.index);
+                      const auto rows = slice12.trainer_overlay.rows(slice12.trainer);
+                      const bool is_action =
+                          hz.index < int(rows.size()) && rows[size_t(hz.index)].is_action;
+                      // Action rows apply on first tap; value rows select first,
+                      // then a second tap applies/steps (tap < value > to change).
+                      if (was_selected || is_action) trainer_activate();
+                      else {
+                        app.audio_host.trigger_ui(audio::UiCue::kMove);
+                        handled = true;
+                      }
+                    }
+                  }
                 }
-                persist_slice12_settings();
-                if (!res.message.empty()) notice = res.message, notice_until = vehicle.time() + 3.0;
-                if (res.close_overlay) slice12.trainer_overlay.close();
-                app.audio_host.trigger_ui(audio::UiCue::kAccept);
-                handled = true;
               }
+#endif
               if (handled) {
                 // Keep FFB trace / telemetry probe synced live when toggled in Trainer Debug tab.
                 const auto log_dir = settings_path().parent_path();

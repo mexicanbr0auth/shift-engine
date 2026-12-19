@@ -84,22 +84,22 @@ public class SetupActivity extends Activity {
     };
     private static final String[] TAB_ICONS = {"▶", "▣", "▤", "◷", "⌁", "⚙"};
 
-    // Shift Engine Glass palette: layered navy surfaces, hairline borders, cyan/violet focus.
+    // D — Floating Bento Glass: monochrome white/black glass, floating cards, pill navigation.
     // The translucent gradients are intentionally lightweight; there is no real-time blur.
-    private static final int COL_CANVAS = Color.parseColor("#080C16");
-    private static final int COL_SURFACE = Color.parseColor("#D0121B2D");
-    private static final int COL_CARD = Color.parseColor("#D51A2740");
-    private static final int COL_INSET = Color.parseColor("#A710182A");
-    private static final int COL_ROW_ALT = Color.parseColor("#B51B2941");
-    private static final int COL_BORDER = Color.parseColor("#42C8DAFF");
-    private static final int COL_TEXT_PRIMARY = Color.parseColor("#F4F7FF");
-    private static final int COL_TEXT_SECONDARY = Color.parseColor("#AAB5CC");
-    private static final int COL_TEXT_MUTED = Color.parseColor("#76839C");
+    private static final int COL_CANVAS = Color.parseColor("#050506");
+    private static final int COL_SURFACE = Color.parseColor("#E61C1C20");
+    private static final int COL_CARD = Color.parseColor("#E6222226");
+    private static final int COL_INSET = Color.parseColor("#C7121215");
+    private static final int COL_ROW_ALT = Color.parseColor("#D92A2A30");
+    private static final int COL_BORDER = Color.parseColor("#52FFFFFF");
+    private static final int COL_TEXT_PRIMARY = Color.parseColor("#FFFFFF");
+    private static final int COL_TEXT_SECONDARY = Color.parseColor("#C7C7CC");
+    private static final int COL_TEXT_MUTED = Color.parseColor("#8E8E96");
 
-    private static final int COL_ACCENT = Color.parseColor("#6B7CFF");
-    private static final int COL_ACCENT_FOCUS = Color.parseColor("#43D9FF");
-    private static final int COL_ACCENT_PRESS = Color.parseColor("#4656C9");
-    private static final int COL_ACCENT_SOFT = Color.parseColor("#386B7CFF");
+    private static final int COL_ACCENT = Color.parseColor("#FFFFFF");
+    private static final int COL_ACCENT_FOCUS = Color.parseColor("#FFFFFF");
+    private static final int COL_ACCENT_PRESS = Color.parseColor("#D9D9DE");
+    private static final int COL_ACCENT_SOFT = Color.parseColor("#33FFFFFF");
 
     private static final int COL_SUCCESS = Color.parseColor("#39D6B0");
     private static final int COL_SUCCESS_SOFT = Color.parseColor("#3039D6B0");
@@ -605,7 +605,7 @@ public class SetupActivity extends Activity {
 
     private Drawable makeLauncherBackdrop() {
         return new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {
-                Color.parseColor("#111A2B"), COL_CANVAS, Color.parseColor("#101024")});
+                Color.parseColor("#2B2B30"), COL_CANVAS, Color.parseColor("#17171B")});
     }
 
     private Drawable makePillDrawable(int fillColor, int borderColor, int radiusDp) {
@@ -640,9 +640,9 @@ public class SetupActivity extends Activity {
         pressed.setStroke(dp(2), COL_ACCENT_FOCUS);
 
         GradientDrawable disabled = new GradientDrawable();
-        disabled.setColor(Color.parseColor("#181C26"));
+        disabled.setColor(Color.parseColor("#1C1C20"));
         disabled.setCornerRadius(dp(radiusDp));
-        disabled.setStroke(Math.max(1, dp(1)), Color.parseColor("#232838"));
+        disabled.setStroke(Math.max(1, dp(1)), Color.parseColor("#3A3A40"));
 
         StateListDrawable sld = new StateListDrawable();
         sld.addState(new int[] { -android.R.attr.state_enabled }, disabled);
@@ -655,12 +655,12 @@ public class SetupActivity extends Activity {
     private Drawable makeInputDrawable() {
         GradientDrawable normal = new GradientDrawable();
         normal.setColor(COL_INSET);
-        normal.setCornerRadius(dp(8));
+        normal.setCornerRadius(dp(16));
         normal.setStroke(Math.max(1, dp(1)), COL_BORDER);
 
         GradientDrawable focused = new GradientDrawable();
         focused.setColor(COL_INSET);
-        focused.setCornerRadius(dp(8));
+        focused.setCornerRadius(dp(16));
         focused.setStroke(dp(2), COL_ACCENT_FOCUS);
 
         StateListDrawable sld = new StateListDrawable();
@@ -696,10 +696,10 @@ public class SetupActivity extends Activity {
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(Color.BLACK);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, heightDp >= 48 ? 15f : 13.5f);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(makeButtonDrawable(COL_ACCENT, COL_ACCENT_FOCUS, COL_ACCENT_PRESS, COL_ACCENT, 10));
+        b.setBackground(makeButtonDrawable(COL_ACCENT, COL_ACCENT_PRESS, COL_ACCENT_PRESS, COL_ACCENT, 28));
         b.setPadding(dp(20), dp(10), dp(20), dp(10));
         b.setMinimumHeight(dp(heightDp));
         b.setMinHeight(dp(heightDp));
@@ -717,7 +717,7 @@ public class SetupActivity extends Activity {
         b.setTextColor(COL_TEXT_PRIMARY);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(makeButtonDrawable(COL_ROW_ALT, Color.parseColor("#2A3145"), COL_INSET, COL_BORDER, 8));
+        b.setBackground(makeButtonDrawable(COL_ROW_ALT, Color.parseColor("#3A3A40"), COL_INSET, COL_BORDER, 28));
         b.setPadding(dp(14), dp(10), dp(14), dp(10));
         b.setMinimumHeight(dp(48));
         b.setMinHeight(dp(48));
@@ -736,7 +736,7 @@ public class SetupActivity extends Activity {
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setBackground(makeButtonDrawable(
-                Color.parseColor("#3B1B22"), Color.parseColor("#54222D"), Color.parseColor("#2A1217"), COL_DANGER, 8));
+                Color.parseColor("#2A171B"), Color.parseColor("#3D1E25"), Color.parseColor("#1E1013"), COL_DANGER, 28));
         b.setPadding(dp(14), dp(10), dp(14), dp(10));
         b.setMinimumHeight(dp(48));
         b.setMinHeight(dp(48));
@@ -750,19 +750,19 @@ public class SetupActivity extends Activity {
     private LinearLayout makeCard(String title, String subtitle) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(makeCardDrawable(COL_CARD, COL_BORDER, 16));
-        card.setElevation(dp(3));
-        card.setPadding(dp(18), dp(16), dp(18), dp(16));
+        card.setBackground(makeCardDrawable(COL_CARD, COL_BORDER, 28));
+        card.setElevation(dp(6));
+        card.setPadding(dp(20), dp(18), dp(20), dp(18));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(12);
+        lp.bottomMargin = dp(14);
         card.setLayoutParams(lp);
 
         if (title != null && !title.isEmpty()) {
             TextView tv = new TextView(this);
             tv.setText(title);
             tv.setTextColor(COL_TEXT_PRIMARY);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
             tv.setTypeface(Typeface.DEFAULT_BOLD);
             card.addView(tv);
         }
@@ -843,8 +843,8 @@ public class SetupActivity extends Activity {
         HorizontalScrollView choiceScroller = null;
         LinearLayout track = new LinearLayout(this);
         track.setOrientation(LinearLayout.HORIZONTAL);
-        track.setBackground(makeCardDrawable(COL_INSET, COL_BORDER, 12));
-        track.setPadding(dp(4), dp(4), dp(4), dp(4));
+        track.setBackground(makeCardDrawable(COL_INSET, COL_BORDER, 24));
+        track.setPadding(dp(5), dp(5), dp(5), dp(5));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 scrollChoices ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -906,11 +906,11 @@ public class SetupActivity extends Activity {
             Button b = sc.buttons[i];
             if (active) {
                 b.setBackground(makeButtonDrawable(
-                        COL_ACCENT_SOFT, Color.parseColor("#42E8195E"), COL_ACCENT_SOFT, COL_ACCENT, 7));
-                b.setTextColor(Color.WHITE);
+                        Color.WHITE, COL_ACCENT_PRESS, COL_ACCENT_PRESS, Color.WHITE, 20));
+                b.setTextColor(Color.BLACK);
             } else {
                 b.setBackground(makeButtonDrawable(
-                        Color.TRANSPARENT, COL_ROW_ALT, COL_INSET, Color.TRANSPARENT, 7));
+                        Color.TRANSPARENT, COL_ROW_ALT, COL_INSET, Color.TRANSPARENT, 20));
                 b.setTextColor(COL_TEXT_SECONDARY);
             }
         }
@@ -926,7 +926,7 @@ public class SetupActivity extends Activity {
 
         mRootContainer = new LinearLayout(this);
         mRootContainer.setBackground(makeLauncherBackdrop());
-        mRootContainer.setOrientation(mIsLandscapeLayout ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        mRootContainer.setOrientation(LinearLayout.VERTICAL);
 
         // Apply display cutout & system bar safe insets cleanly
         mRootContainer.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -954,20 +954,15 @@ public class SetupActivity extends Activity {
         });
 
         if (mIsLandscapeLayout) {
-            mRootContainer.addView(buildLandscapeRail());
-            View divider = new View(this);
-            divider.setBackgroundColor(COL_BORDER);
-            divider.setLayoutParams(new LinearLayout.LayoutParams(Math.max(1, dp(1)), ViewGroup.LayoutParams.MATCH_PARENT));
-            mRootContainer.addView(divider);
+            mRootContainer.addView(buildLandscapeTopBar());
         } else {
             mRootContainer.addView(buildPortraitTopChrome());
         }
 
         // Right / Main Content Deck
         FrameLayout contentDeck = new FrameLayout(this);
-        LinearLayout.LayoutParams dlp = mIsLandscapeLayout
-                ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        LinearLayout.LayoutParams dlp =
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         contentDeck.setLayoutParams(dlp);
         contentDeck.setBackground(makeLauncherBackdrop());
 
@@ -999,13 +994,149 @@ public class SetupActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
-        sv.setPadding(dp(18), dp(16), dp(18), dp(18));
+        sv.setPadding(dp(16), dp(8), dp(16), dp(18));
         sv.setClipToPadding(false);
         sv.addView(inner, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         wrapper.addView(sv, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         return wrapper;
+    }
+
+
+    // D — Floating Bento Glass: landscape uses a floating top glass bar with pill tabs.
+    private LinearLayout buildLandscapeTopBar() {
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setPadding(dp(14), dp(12), dp(14), dp(6));
+        shell.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout bar = makeHRow();
+        bar.setBackground(makeCardDrawable(COL_SURFACE, COL_BORDER, 34));
+        bar.setElevation(dp(7));
+        bar.setPadding(dp(14), dp(10), dp(14), dp(10));
+
+        ShiftLogoView logo = new ShiftLogoView(this);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        logoLp.rightMargin = dp(10);
+        logo.setLayoutParams(logoLp);
+        bar.addView(logo);
+
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams titlesLp = new LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT);
+        titlesLp.rightMargin = dp(8);
+        titles.setLayoutParams(titlesLp);
+        TextView appTitle = new TextView(this);
+        appTitle.setText("SHIFT ENGINE");
+        appTitle.setTextColor(COL_TEXT_PRIMARY);
+        appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        appTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        appTitle.setLetterSpacing(0.05f);
+        titles.addView(appTitle);
+        mStatusStorageLabel = new TextView(this);
+        mStatusStorageLabel.setText("Glass UI  •  Android");
+        mStatusStorageLabel.setTextColor(COL_TEXT_MUTED);
+        mStatusStorageLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        mStatusStorageLabel.setSingleLine(true);
+        mStatusStorageLabel.setEllipsize(TextUtils.TruncateAt.END);
+        titles.addView(mStatusStorageLabel);
+        bar.addView(titles);
+
+        for (int i = 0; i < TAB_NAMES.length; ++i) {
+            final int tabIdx = i;
+            LinearLayout item = makeHRow();
+            item.setGravity(Gravity.CENTER);
+            item.setFocusable(true);
+            item.setFocusableInTouchMode(false);
+            item.setClickable(true);
+            item.setPadding(dp(8), dp(9), dp(8), dp(9));
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, dp(48), 1f);
+            if (i > 0) ilp.leftMargin = dp(6);
+            item.setLayoutParams(ilp);
+
+            TextView icon = new TextView(this);
+            icon.setText(TAB_ICONS[i]);
+            icon.setGravity(Gravity.CENTER);
+            icon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+            icon.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            iconLp.rightMargin = dp(5);
+            icon.setLayoutParams(iconLp);
+            item.addView(icon);
+
+            TextView tv = new TextView(this);
+            tv.setText(TAB_NAMES[i]);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            item.addView(tv);
+
+            View indicator = new View(this);
+            indicator.setLayoutParams(new LinearLayout.LayoutParams(0, 0));
+            item.addView(indicator);
+            item.setOnClickListener(v -> selectTab(tabIdx));
+            mNavTabViews.add(item);
+            mNavTabIcons.add(icon);
+            mNavTabIndicators.add(indicator);
+            mNavTabLabels.add(tv);
+            bar.addView(item);
+        }
+
+        LinearLayout pill = makeHRow();
+        pill.setBackground(makePillDrawable(COL_INSET, COL_BORDER, 24));
+        pill.setPadding(dp(12), dp(9), dp(12), dp(9));
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pillLp.leftMargin = dp(10);
+        pill.setLayoutParams(pillLp);
+        mStatusPillDot = new View(this);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(8), dp(8));
+        dlp.rightMargin = dp(7);
+        mStatusPillDot.setLayoutParams(dlp);
+        mStatusPillDot.setBackground(makeCircleDrawable(COL_WARNING));
+        pill.addView(mStatusPillDot);
+        mStatusPillLabel = new TextView(this);
+        mStatusPillLabel.setText("Checking...");
+        mStatusPillLabel.setTextColor(COL_TEXT_PRIMARY);
+        mStatusPillLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        mStatusPillLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        mStatusPillLabel.setSingleLine(true);
+        pill.addView(mStatusPillLabel);
+        bar.addView(pill);
+
+        shell.addView(bar);
+        return shell;
+    }
+
+    private LinearLayout makeBentoAction(String title, String subtitle, int tabIdx) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setBackground(makeCardDrawable(COL_CARD, COL_BORDER, 28));
+        tile.setElevation(dp(6));
+        tile.setPadding(dp(18), dp(16), dp(18), dp(16));
+        tile.setFocusable(true);
+        tile.setFocusableInTouchMode(false);
+        tile.setClickable(true);
+        tile.setOnClickListener(v -> selectTab(tabIdx));
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(COL_TEXT_PRIMARY);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        tile.addView(t);
+        TextView sub = new TextView(this);
+        sub.setText(subtitle);
+        sub.setTextColor(COL_TEXT_MUTED);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(3);
+        sub.setLayoutParams(slp);
+        tile.addView(sub);
+        return tile;
     }
 
     private LinearLayout buildLandscapeRail() {
@@ -1151,7 +1282,7 @@ public class SetupActivity extends Activity {
     private LinearLayout buildPortraitTopChrome() {
         LinearLayout chrome = new LinearLayout(this);
         chrome.setOrientation(LinearLayout.VERTICAL);
-        chrome.setBackground(makeCardDrawable(COL_SURFACE, COL_BORDER, 18));
+        chrome.setBackground(makeCardDrawable(COL_SURFACE, COL_BORDER, 32));
         chrome.setElevation(dp(3));
         chrome.setPadding(dp(16), dp(10), dp(16), dp(10));
         chrome.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1232,7 +1363,7 @@ public class SetupActivity extends Activity {
         shell.setLayoutParams(shellLp);
 
         LinearLayout nav = makeHRow();
-        nav.setBackground(makeCardDrawable(Color.parseColor("#D20D1526"), COL_BORDER, 18));
+        nav.setBackground(makeCardDrawable(Color.parseColor("#E61C1C20"), COL_BORDER, 32));
         nav.setElevation(dp(5));
         nav.setPadding(dp(4), dp(5), dp(4), dp(5));
         String[] labels = {"Play", "Setup", "Mods", "Saves", "Sync", "Settings"};
@@ -1246,7 +1377,7 @@ public class SetupActivity extends Activity {
             item.setClickable(true);
             item.setPadding(dp(2), dp(4), dp(2), dp(3));
             item.setBackground(makeButtonDrawable(Color.TRANSPARENT, COL_ROW_ALT, COL_INSET,
-                    Color.TRANSPARENT, 12));
+                    Color.TRANSPARENT, 24));
             item.setLayoutParams(new LinearLayout.LayoutParams(0, dp(54), 1f));
 
             TextView icon = new TextView(this);
@@ -1299,14 +1430,14 @@ public class SetupActivity extends Activity {
 
             if (active) {
                 item.setBackground(makeButtonDrawable(
-                        COL_ACCENT_SOFT, Color.parseColor("#496B7CFF"), COL_ACCENT_SOFT, COL_ACCENT_FOCUS, 12));
-                ind.setBackground(makePillDrawable(COL_ACCENT_FOCUS, 0, 2));
+                        Color.WHITE, COL_ACCENT_PRESS, COL_ACCENT_PRESS, Color.WHITE, 24));
+                ind.setBackgroundColor(Color.TRANSPARENT);
                 ind.setVisibility(View.VISIBLE);
-                tv.setTextColor(Color.WHITE);
-                if (icon != null) icon.setTextColor(COL_ACCENT_FOCUS);
+                tv.setTextColor(Color.BLACK);
+                if (icon != null) icon.setTextColor(Color.BLACK);
             } else {
                 item.setBackground(makeButtonDrawable(
-                        Color.TRANSPARENT, COL_ROW_ALT, COL_INSET, Color.TRANSPARENT, 12));
+                        Color.TRANSPARENT, COL_ROW_ALT, COL_INSET, Color.TRANSPARENT, 24));
                 ind.setBackgroundColor(Color.TRANSPARENT);
                 tv.setTextColor(COL_TEXT_SECONDARY);
                 if (icon != null) icon.setTextColor(COL_TEXT_MUTED);
@@ -1325,25 +1456,25 @@ public class SetupActivity extends Activity {
         hero.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable heroBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[] { Color.parseColor("#E51A2947"), Color.parseColor("#D3172138"), Color.parseColor("#D1131B2D") });
-        heroBg.setCornerRadius(dp(22));
-        heroBg.setStroke(Math.max(1, dp(1)), Color.parseColor("#668FEAFF"));
+                new int[] { Color.parseColor("#E62E2E34"), Color.parseColor("#D916161A"), Color.parseColor("#E6050507") });
+        heroBg.setCornerRadius(dp(34));
+        heroBg.setStroke(Math.max(1, dp(1)), Color.parseColor("#66FFFFFF"));
         hero.setBackground(heroBg);
         hero.setElevation(dp(6));
-        hero.setPadding(dp(22), dp(20), dp(22), dp(20));
+        hero.setPadding(dp(24), dp(22), dp(24), dp(22));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.bottomMargin = dp(12);
+        hlp.bottomMargin = dp(14);
         hero.setLayoutParams(hlp);
 
         mHeroEyebrowText = makeSectionEyebrow(LauncherSettingsStore.getGameSubtitle(mActiveGameId));
-        mHeroEyebrowText.setTextColor(COL_ACCENT_FOCUS);
+        mHeroEyebrowText.setTextColor(COL_TEXT_SECONDARY);
         hero.addView(mHeroEyebrowText);
 
         mHeroGameTitleText = new TextView(this);
         mHeroGameTitleText.setText(LauncherSettingsStore.getGameDisplayName(mActiveGameId));
         mHeroGameTitleText.setTextColor(COL_TEXT_PRIMARY);
-        mHeroGameTitleText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f);
+        mHeroGameTitleText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 38f);
         mHeroGameTitleText.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout.LayoutParams gtlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1390,9 +1521,9 @@ public class SetupActivity extends Activity {
         hero.addView(mHeroProfileText);
 
         LinearLayout ctaRow = makeHRow();
-        mBtnHeroPlay = makePrimaryButton("PLAY", 48, v -> launchDriveWithAnimation());
+        mBtnHeroPlay = makePrimaryButton("▶  PLAY", 56, v -> launchDriveWithAnimation());
         mBtnHeroPlay.setEnabled(false);
-        LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(dp(180), ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(dp(210), ViewGroup.LayoutParams.WRAP_CONTENT);
         playLp.rightMargin = dp(10);
         mBtnHeroPlay.setLayoutParams(playLp);
         ctaRow.addView(mBtnHeroPlay);
@@ -1400,8 +1531,6 @@ public class SetupActivity extends Activity {
         mBtnHeroGoSetup = makeSecondaryButton("Setup Game Disc", v -> selectTab(TAB_SETUP));
         ctaRow.addView(mBtnHeroGoSetup);
         hero.addView(ctaRow);
-
-        col.addView(hero);
 
         // Quick Controls & Display Card
         LinearLayout quickCard = makeCard(
@@ -1420,7 +1549,6 @@ public class SetupActivity extends Activity {
                 quickCard, "FPS Cap",
                 LauncherSettingsStore.FPS_LABELS, LauncherSettingsStore.FPS_VALUES,
                 (i, val) -> updateSetting(LauncherSettingsStore.KEY_FPS_CAP, val));
-        col.addView(quickCard);
 
         // Compact Library Summary Card
         LinearLayout sumCard = makeCard("Library Summary", null);
@@ -1440,14 +1568,56 @@ public class SetupActivity extends Activity {
         mSummaryDriverVal = addMetricTile(gridRow2, "VULKAN DRIVER", "System", false);
         sumCard.addView(gridRow2);
 
-        col.addView(sumCard);
+        if (mIsLandscapeLayout) {
+            LinearLayout bentoRow = makeHRow();
+            bentoRow.setGravity(Gravity.TOP);
+            LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.55f);
+            heroLp.rightMargin = dp(14);
+            heroLp.bottomMargin = dp(14);
+            hero.setLayoutParams(heroLp);
+            bentoRow.addView(hero);
+            LinearLayout side = new LinearLayout(this);
+            side.setOrientation(LinearLayout.VERTICAL);
+            side.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            side.addView(quickCard);
+            side.addView(sumCard);
+            bentoRow.addView(side);
+            col.addView(bentoRow);
+        } else {
+            col.addView(hero);
+            col.addView(quickCard);
+            col.addView(sumCard);
+        }
+
+        String[][] actions = {
+                {"Setup", "Disc / ISO"}, {"Saves", "Backup"},
+                {"Wi-Fi Sync", "Pair PC"}, {"Settings", "Glass UI"}};
+        int[] actionTabs = {TAB_SETUP, TAB_SAVES, TAB_WIFI, TAB_SETTINGS};
+        int perRow = mIsLandscapeLayout ? 4 : 2;
+        for (int r = 0; r < actions.length; r += perRow) {
+            LinearLayout actionRow = makeHRow();
+            actionRow.setGravity(Gravity.TOP);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = dp(14);
+            actionRow.setLayoutParams(rowLp);
+            for (int i = r; i < Math.min(actions.length, r + perRow); ++i) {
+                LinearLayout tile = makeBentoAction(actions[i][0], actions[i][1], actionTabs[i]);
+                LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (i > r) tileLp.leftMargin = dp(14);
+                tile.setLayoutParams(tileLp);
+                actionRow.addView(tile);
+            }
+            col.addView(actionRow);
+        }
         return col;
     }
 
     private TextView addMetricTile(LinearLayout row, String label, String initialValue, boolean rightGap) {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setBackground(makeCardDrawable(COL_INSET, COL_BORDER, 9));
+        tile.setBackground(makeCardDrawable(COL_INSET, COL_BORDER, 22));
         tile.setPadding(dp(12), dp(10), dp(12), dp(10));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -1513,7 +1683,7 @@ public class SetupActivity extends Activity {
         LinearLayout.LayoutParams dhlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dhlp.topMargin = dp(4);
-        dhlp.bottomMargin = dp(12);
+        dhlp.bottomMargin = dp(14);
         mDiscHintText.setLayoutParams(dhlp);
         discCard.addView(mDiscHintText);
 
@@ -1886,15 +2056,17 @@ public class SetupActivity extends Activity {
         col.addView(gfxCard);
 
         LinearLayout textureCard = makeCard(
-                "Texture & BCn Compatibility",
-                "Auto uses native BCn only when supported. Force software decodes to RGBA for diagnosis and uses more memory.");
+                "Texture Format",
+                "GPU format for game textures. Auto: BC native when supported, compact decode otherwise. "
+                        + "ETC2/ASTC transcode on first load (cached) and cut texture bandwidth on Mali; "
+                        + "unsupported formats fall back to Auto. BC4/BC5 normal/AO maps stay compact R8/RG8.");
         mSetTextureCapSeg = addSegmentedSettingRow(textureCard, "Maximum texture dimension",
                 LauncherSettingsStore.TEXTURE_CAP_LABELS, LauncherSettingsStore.TEXTURE_CAP_VALUES,
                 (i, val) -> updateOptionalSetting(LauncherSettingsStore.KEY_TEXTURE_CAP, "0".equals(val) ? "default" : val));
         mSetAnisotropySeg = addSegmentedSettingRow(textureCard, "Anisotropic filtering",
                 LauncherSettingsStore.ANISOTROPY_LABELS, LauncherSettingsStore.ANISOTROPY_VALUES,
                 (i, val) -> updateSetting(LauncherSettingsStore.KEY_ANISOTROPY, val));
-        mSetBcnModeSeg = addSegmentedSettingRow(textureCard, "BCn decode policy",
+        mSetBcnModeSeg = addSegmentedSettingRow(textureCard, "Texture format",
                 LauncherSettingsStore.BCN_MODE_LABELS, LauncherSettingsStore.BCN_MODE_VALUES,
                 (i, val) -> updateSetting(LauncherSettingsStore.KEY_BCN_MODE, val));
         col.addView(textureCard);
@@ -1953,12 +2125,12 @@ public class SetupActivity extends Activity {
                 (i, val) -> updateTouchHudFlag(LauncherSettingsStore.KEY_TOUCH_HUD_FPS,
                         LauncherSettingsStore.KEY_NO_TOUCH_HUD_FPS, "on".equals(val)));
         mSetTouchHudGlowSeg = addSegmentedSettingRow(
-                touchHudCard, "Neon edge glow",
+                touchHudCard, "Edge glow (other presets)",
                 LauncherSettingsStore.HUD_TOGGLE_LABELS, LauncherSettingsStore.HUD_TOGGLE_VALUES,
                 (i, val) -> updateTouchHudFlag(LauncherSettingsStore.KEY_TOUCH_HUD_GLOW,
                         LauncherSettingsStore.KEY_NO_TOUCH_HUD_GLOW, "on".equals(val)));
         touchHudCard.addView(makeSecondaryButton("Restore Touch HUD defaults", v -> {
-            updateSetting(LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, "neon");
+            updateSetting(LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, "minimal");
             updateSetting(LauncherSettingsStore.KEY_TOUCH_SCALE, "100");
             updateSetting(LauncherSettingsStore.KEY_TOUCH_OPACITY, "85");
             updateOptionalSetting(LauncherSettingsStore.KEY_TOUCH_HUD_PRIMARY, "default");
@@ -2055,7 +2227,7 @@ public class SetupActivity extends Activity {
         setSegmentedIndex(mSetTouchSeg, touchIdx);
         setSegmentedIndex(mSetSteerSeg, steerIdx);
         String hud = LauncherSettingsStore.getOrDefault(mSettings,
-                LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, "neon");
+                LauncherSettingsStore.KEY_TOUCH_HUD_PRESET, "minimal");
         int hudIdx = LauncherSettingsStore.indexOfValue(LauncherSettingsStore.TOUCH_HUD_VALUES, hud, 0);
         String primary = LauncherSettingsStore.getOrDefault(mSettings,
                 LauncherSettingsStore.KEY_TOUCH_HUD_PRIMARY, "default");
@@ -3284,7 +3456,7 @@ public class SetupActivity extends Activity {
         final String summary = m.optString("summary", "");
 
         LinearLayout card = makeHRow();
-        card.setBackground(makeCardDrawable(COL_INSET, enabled ? COL_BORDER : Color.parseColor("#1E2230"), 9));
+        card.setBackground(makeCardDrawable(COL_INSET, enabled ? COL_BORDER : Color.parseColor("#2C2C32"), 22));
         card.setPadding(dp(10), dp(8), dp(10), dp(8));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

@@ -5,6 +5,7 @@
 #include "mali_diagnostics.h"
 #ifdef __ANDROID__
 #include "android_system_vulkan.h"
+#include "android_vulkan_compat.h"
 #endif
 
 #include <algorithm>
@@ -199,6 +200,9 @@ Renderer::~Renderer() {
       vmaDestroyAllocator(allocator_);
       allocator_ = VK_NULL_HANDLE;
     }
+#ifdef __ANDROID__
+    android_vk_compat::shutdown(device_);
+#endif
     vkDestroyDevice(device_, nullptr);
   }
   if (instance_) {
@@ -578,28 +582,72 @@ bool Renderer::pick_device(std::string& error) {
   std::vector<VkPhysicalDevice> devices(count);
   vkEnumeratePhysicalDevices(instance_, &count, devices.data());
   int best_score = -1;
+  bool best_dynamic_rendering = false;
+  bool best_synchronization2 = false;
+  bool best_legacy_vulkan11 = false;
   for (VkPhysicalDevice candidate : devices) {
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(candidate, &props);
-    if (props.apiVersion < VK_API_VERSION_1_3) {
+    bool dynamic_rendering = false;
+    bool synchronization2 = false;
+#if defined(__ANDROID__)
+    if (props.apiVersion < VK_API_VERSION_1_1) {
       if (props.vendorID == 0x13b5 && mali_diagnostics_enabled())
-        mali_log("reject Mali candidate %s vendor=%#x device=%#x Vulkan=%u.%u.%u: renderer requires Vulkan 1.3",
+        mali_log("reject Mali candidate %s vendor=%#x device=%#x Vulkan=%u.%u.%u: renderer requires Vulkan 1.1",
                  props.deviceName, props.vendorID, props.deviceID, VK_API_VERSION_MAJOR(props.apiVersion),
                  VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion));
       continue;
     }
+    if (props.apiVersion >= VK_API_VERSION_1_3) {
+      VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+      VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+      f2.pNext = &f13;
+      vkGetPhysicalDeviceFeatures2(candidate, &f2);
+      dynamic_rendering = f13.dynamicRendering == VK_TRUE;
+      synchronization2 = f13.synchronization2 == VK_TRUE;
+    } else {
+      uint32_t ext_count = 0;
+      vkEnumerateDeviceExtensionProperties(candidate, nullptr, &ext_count, nullptr);
+      std::vector<VkExtensionProperties> exts(ext_count);
+      if (ext_count > 0)
+        vkEnumerateDeviceExtensionProperties(candidate, nullptr, &ext_count, exts.data());
+      bool has_dynamic_ext = false;
+      bool has_sync2_ext = false;
+      for (const auto& e : exts) {
+        if (std::strcmp(e.extensionName, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) == 0)
+          has_dynamic_ext = true;
+        if (std::strcmp(e.extensionName, VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME) == 0)
+          has_sync2_ext = true;
+      }
+      VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamic_feat{
+          VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR};
+      VkPhysicalDeviceSynchronization2FeaturesKHR sync2_feat{
+          VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES_KHR};
+      VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+      void** tail = &f2.pNext;
+      if (has_dynamic_ext) {
+        *tail = &dynamic_feat;
+        tail = &dynamic_feat.pNext;
+      }
+      if (has_sync2_ext) {
+        *tail = &sync2_feat;
+        tail = &sync2_feat.pNext;
+      }
+      if (has_dynamic_ext || has_sync2_ext) vkGetPhysicalDeviceFeatures2(candidate, &f2);
+      dynamic_rendering = has_dynamic_ext && dynamic_feat.dynamicRendering == VK_TRUE;
+      synchronization2 = has_sync2_ext && sync2_feat.synchronization2 == VK_TRUE;
+    }
+#else
+    if (props.apiVersion < VK_API_VERSION_1_3) continue;
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     f2.pNext = &f13;
     vkGetPhysicalDeviceFeatures2(candidate, &f2);
-    if (!f13.dynamicRendering || !f13.synchronization2) {
-      if (props.vendorID == 0x13b5 && mali_diagnostics_enabled())
-        mali_log("reject Mali candidate %s vendor=%#x device=%#x Vulkan=%u.%u.%u dynamicRendering=%u synchronization2=%u",
-                 props.deviceName, props.vendorID, props.deviceID, VK_API_VERSION_MAJOR(props.apiVersion),
-                 VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion),
-                 f13.dynamicRendering, f13.synchronization2);
-      continue;
-    }
+    dynamic_rendering = f13.dynamicRendering == VK_TRUE;
+    synchronization2 = f13.synchronization2 == VK_TRUE;
+    if (!dynamic_rendering || !synchronization2) continue;
+#endif
+    const bool legacy_vulkan11 = !(dynamic_rendering && synchronization2);
     uint32_t families = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(candidate, &families, nullptr);
     std::vector<VkQueueFamilyProperties> family_props(families);
@@ -611,21 +659,39 @@ bool Renderer::pick_device(std::string& error) {
         vkGetPhysicalDeviceSurfaceSupportKHR(candidate, i, surface_, &present);
         if (!present) continue;
       }
+#if defined(__ANDROID__)
+      // Hardware type must dominate the modern/legacy bonus.  Otherwise a
+      // modern CPU/software Vulkan device (SwiftShader/llvmpipe) can beat a
+      // legacy Mali GPU and turn a playable scene into single-digit FPS.
+      const int type_score = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 300 :
+                             props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 200 :
+                             props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU ? 0 : 100;
+      int score = type_score * 10000 + (!legacy_vulkan11 ? 1000 : 0) +
+                  static_cast<int>(VK_API_VERSION_MINOR(props.apiVersion)) * 10;
+#else
       int score = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 :
                   props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 :
                   props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU ? 0 : 1;
+#endif
       if (score > best_score) {
         best_score = score;
         physical_ = candidate;
         queue_family_ = i;
         device_name_ = props.deviceName;
         device_vendor_id_ = props.vendorID;
+        best_dynamic_rendering = dynamic_rendering;
+        best_synchronization2 = synchronization2;
+        best_legacy_vulkan11 = legacy_vulkan11;
       }
       break;
     }
   }
   if (!physical_) {
+#if defined(__ANDROID__)
+    error = "no Vulkan 1.1+ graphics device";
+#else
     error = "no Vulkan 1.3 device with dynamic rendering and synchronization2";
+#endif
     return false;
   }
   vkGetPhysicalDeviceMemoryProperties(physical_, &memory_properties_);
@@ -638,14 +704,28 @@ bool Renderer::pick_device(std::string& error) {
   }
   VkPhysicalDeviceProperties props;
   vkGetPhysicalDeviceProperties(physical_, &props);
+#if defined(__ANDROID__)
+  mali_log("selected Vulkan device %s vendor=%#x device=%#x type=%d API=%u.%u.%u dynamicRendering=%d synchronization2=%d legacy11=%d score=%d",
+           props.deviceName, props.vendorID, props.deviceID, int(props.deviceType),
+           VK_API_VERSION_MAJOR(props.apiVersion), VK_API_VERSION_MINOR(props.apiVersion),
+           VK_API_VERSION_PATCH(props.apiVersion), int(best_dynamic_rendering),
+           int(best_synchronization2), int(best_legacy_vulkan11), best_score);
+#endif
   pipeline_cache_key_.vendor_id = props.vendorID;
   pipeline_cache_key_.device_id = props.deviceID;
   std::memcpy(pipeline_cache_key_.uuid.data(), props.pipelineCacheUUID, sizeof(pipeline_cache_key_.uuid));
+  if (best_legacy_vulkan11) {
+    // Legacy render-pass pipelines and SPIR-V 1.3 modules must not reuse a
+    // dynamic-rendering/Vulkan 1.3 pipeline-cache blob for the same device.
+    pipeline_cache_key_.uuid[0] ^= 0x4cu;
+    pipeline_cache_key_.uuid[1] ^= 0x11u;
+  }
   const VkSampleCountFlags counts =
       props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts;
   device_sample_counts_ = counts;
   samples_ = VK_SAMPLE_COUNT_1_BIT;
   for (uint32_t s : {8u, 4u, 2u}) {
+    if (best_legacy_vulkan11) break;
     if (s <= options_.msaa && (counts & s)) {
       samples_ = VkSampleCountFlagBits(s);
       break;
@@ -662,9 +742,36 @@ bool Renderer::pick_device(std::string& error) {
   VkPhysicalDeviceDepthStencilResolveProperties ds_resolve{
       VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_STENCIL_RESOLVE_PROPERTIES};
   VkPhysicalDeviceDriverProperties drv_props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
-  ds_resolve.pNext = &drv_props;
   VkPhysicalDeviceProperties2 props2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+#if defined(__ANDROID__)
+  {
+    uint32_t ext_count = 0;
+    vkEnumerateDeviceExtensionProperties(physical_, nullptr, &ext_count, nullptr);
+    std::vector<VkExtensionProperties> exts(ext_count);
+    if (ext_count > 0)
+      vkEnumerateDeviceExtensionProperties(physical_, nullptr, &ext_count, exts.data());
+    bool has_driver_props = props.apiVersion >= VK_API_VERSION_1_2;
+    bool has_depth_resolve = props.apiVersion >= VK_API_VERSION_1_2;
+    for (const auto& e : exts) {
+      if (std::strcmp(e.extensionName, VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME) == 0)
+        has_driver_props = true;
+      if (std::strcmp(e.extensionName, VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME) == 0)
+        has_depth_resolve = true;
+    }
+    void** tail = &props2.pNext;
+    if (has_depth_resolve) {
+      *tail = &ds_resolve;
+      tail = &ds_resolve.pNext;
+    }
+    if (has_driver_props) {
+      *tail = &drv_props;
+      tail = &drv_props.pNext;
+    }
+  }
+#else
+  ds_resolve.pNext = &drv_props;
   props2.pNext = &ds_resolve;
+#endif
   vkGetPhysicalDeviceProperties2(physical_, &props2);
   depth_resolve_supported_ = (ds_resolve.supportedDepthResolveModes & VK_RESOLVE_MODE_SAMPLE_ZERO_BIT) != 0;
   device_info_.device_name = props.deviceName;
@@ -685,6 +792,10 @@ bool Renderer::pick_device(std::string& error) {
   device_info_.driver_name = drv_props.driverName;
   device_info_.driver_info = drv_props.driverInfo;
   device_info_.has_timestamps = timestamp_ns_ > 0.0;
+  device_info_.dynamic_rendering = best_dynamic_rendering;
+  device_info_.synchronization2 = best_synchronization2;
+  device_info_.legacy_vulkan11 = best_legacy_vulkan11;
+  if (best_legacy_vulkan11) active_backend_label_ = "Vulkan 1.1 (legacy)";
   {
     auto contains_ci = [](const std::string& hay, const char* needle) {
       std::string h = hay, n = needle;
@@ -734,33 +845,78 @@ bool Renderer::create_device(std::string& error) {
   queue.queueFamilyIndex = queue_family_;
   queue.queueCount = family_queues;
   queue.pQueuePriorities = priorities;
+  const uint32_t api_version = device_info_.api_version;
+  const bool use_dynamic_ext = api_version < VK_API_VERSION_1_3 && device_info_.dynamic_rendering;
+  const bool use_sync2_ext = api_version < VK_API_VERSION_1_3 && device_info_.synchronization2;
   VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-  f13.dynamicRendering = VK_TRUE;
-  f13.synchronization2 = VK_TRUE;
-  // Keep optional shaderDemoteToHelperInvocation disabled. It is not required
-  // by the shipped SPIR-V (alpha tests use OpKill), and enabling an unsupported
-  // optional feature makes vkCreateDevice fail on otherwise compatible drivers.
-  // Compute shaders compiled with --target-env=vulkan1.3 may emit LocalSizeId.
-  f13.maintenance4 = VK_TRUE;
+  if (api_version >= VK_API_VERSION_1_3) {
+#if defined(__ANDROID__)
+    // A Vulkan 1.3 Android driver may expose only one of these features and
+    // still use the legacy translation for the missing half.  Never request
+    // a feature the selected physical device did not offer.
+    f13.dynamicRendering = device_info_.dynamic_rendering ? VK_TRUE : VK_FALSE;
+    f13.synchronization2 = device_info_.synchronization2 ? VK_TRUE : VK_FALSE;
+#else
+    f13.dynamicRendering = VK_TRUE;
+    f13.synchronization2 = VK_TRUE;
+#endif
+    // Keep optional shaderDemoteToHelperInvocation disabled. It is not required
+    // by the shipped SPIR-V (alpha tests use OpKill), and enabling an unsupported
+    // optional feature makes vkCreateDevice fail on otherwise compatible drivers.
+    // Compute shaders compiled with --target-env=vulkan1.3 may emit LocalSizeId.
+    f13.maintenance4 = VK_TRUE;
+  }
+  VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamic_feat{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR};
+  dynamic_feat.dynamicRendering = use_dynamic_ext ? VK_TRUE : VK_FALSE;
+  VkPhysicalDeviceSynchronization2FeaturesKHR sync2_feat{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES_KHR};
+  sync2_feat.synchronization2 = use_sync2_ext ? VK_TRUE : VK_FALSE;
   VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-  f2.pNext = &f13;
   // The GPU-driven world (Slice 11): indirect draws with a GPU count, a
   // bindless texture array and compute culling. Needs Vulkan 1.2's
   // descriptor indexing and draw-indirect-count, and first-instance
   // indirect draws; without them the world is drawn the old way.
   VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
-  f13.pNext = &f12;
+  {
+    void** tail = &f2.pNext;
+    if (api_version >= VK_API_VERSION_1_3) {
+      *tail = &f13;
+      tail = &f13.pNext;
+    }
+    if (api_version >= VK_API_VERSION_1_2) {
+      *tail = &f12;
+      tail = &f12.pNext;
+    }
+    if (use_dynamic_ext) {
+      *tail = &dynamic_feat;
+      tail = &dynamic_feat.pNext;
+    }
+    if (use_sync2_ext) {
+      *tail = &sync2_feat;
+      tail = &sync2_feat.pNext;
+    }
+  }
   {
     VkPhysicalDeviceVulkan13Features o13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     VkPhysicalDeviceVulkan12Features o12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
-    o13.pNext = &o12;
     VkPhysicalDeviceFeatures2 offered2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-    offered2.pNext = &o13;
+    {
+      void** tail = &offered2.pNext;
+      if (api_version >= VK_API_VERSION_1_3) {
+        *tail = &o13;
+        tail = &o13.pNext;
+      }
+      if (api_version >= VK_API_VERSION_1_2) {
+        *tail = &o12;
+        tail = &o12.pNext;
+      }
+    }
     vkGetPhysicalDeviceFeatures2(physical_, &offered2);
     f13.maintenance4 = o13.maintenance4;
     VkPhysicalDeviceDescriptorIndexingProperties di{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_PROPERTIES};
     VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
-    p2.pNext = &di;
+    if (api_version >= VK_API_VERSION_1_2) p2.pNext = &di;
     vkGetPhysicalDeviceProperties2(physical_, &p2);
     if (device_info_.is_mali_proprietary && mali_diagnostics_enabled()) {
       mali_log("descriptorIndexing=%u runtimeArrays=%u sampledNonUniform=%u sampledNonUniformNative=%u "
@@ -798,7 +954,8 @@ bool Renderer::create_device(std::string& error) {
       const char* e = std::getenv("SHIFT_GPU_WORLD");
       return e && *e == '1';
     }();
-    gpu_driven_ = allow_gpu_world && (draw_indirect_count_ || force_gpu_world) && o12.descriptorIndexing &&
+    gpu_driven_ = api_version >= VK_API_VERSION_1_2 && !device_info_.legacy_vulkan11 &&
+                  allow_gpu_world && (draw_indirect_count_ || force_gpu_world) && o12.descriptorIndexing &&
                   o12.runtimeDescriptorArray && o12.shaderSampledImageArrayNonUniformIndexing &&
                   o12.descriptorBindingPartiallyBound && o12.descriptorBindingSampledImageUpdateAfterBind &&
                   o12.descriptorBindingUpdateUnusedWhilePending && offered2.features.multiDrawIndirect &&
@@ -851,6 +1008,17 @@ bool Renderer::create_device(std::string& error) {
       f2.features.textureCompressionBC = VK_TRUE;
       bc_compression_supported_ = true;
     }
+#if defined(__ANDROID__)
+    // User-selectable texture transcode targets (launcher settings).
+    if (offered.textureCompressionETC2) {
+      f2.features.textureCompressionETC2 = VK_TRUE;
+      etc2_compression_supported_ = true;
+    }
+    if (offered.textureCompressionASTC_LDR) {
+      f2.features.textureCompressionASTC_LDR = VK_TRUE;
+      astc_compression_supported_ = true;
+    }
+#endif
     if (device_info_.is_mali_proprietary) {
       mali_log("%s vendor=%#x device=%#x driverID=%d driverVersion=%u.%u.%u (%s) BC=%d ETC2=%d ASTC_LDR=%d bindless=%d",
                device_info_.device_name.c_str(), props.vendorID, props.deviceID, int(device_info_.driver_id),
@@ -866,6 +1034,8 @@ bool Renderer::create_device(std::string& error) {
   }
   std::vector<const char*> extensions;
   if (surface_) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+  if (use_dynamic_ext) extensions.push_back(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
+  if (use_sync2_ext) extensions.push_back(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME);
   VkPhysicalDeviceFragmentShadingRateFeaturesKHR vrs_feat{
       VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
 #ifdef SHIFT_ENABLE_RAY_TRACING
@@ -999,7 +1169,7 @@ bool Renderer::create_device(std::string& error) {
     const bool rt_force_off =
         (rt_off_env && *rt_off_env == '1') || (!options_.window && options_.graphics.rt_mode == rt::RtMode::kOff);
     rt_caps_.compiled_in = true;
-    if (!rt_force_off && has_as_ext && has_rq_ext && has_dho_ext) {
+    if (!rt_force_off && api_version >= VK_API_VERSION_1_2 && has_as_ext && has_rq_ext && has_dho_ext) {
       VkPhysicalDeviceVulkan12Features o12_rt{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
       VkPhysicalDeviceAccelerationStructureFeaturesKHR o_as{
           VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
@@ -1131,8 +1301,9 @@ bool Renderer::create_device(std::string& error) {
   if (std::getenv("SHIFT_VK_REPORT") != nullptr) {
     VkPhysicalDeviceProperties dp{};
     vkGetPhysicalDeviceProperties(physical_, &dp);
-    const auto cap = evaluate_vulkan_capabilities(dp.deviceName, dp.apiVersion, f13.dynamicRendering == VK_TRUE,
-                                                  f13.synchronization2 == VK_TRUE, has_portability_subset);
+    const auto cap = evaluate_vulkan_capabilities(dp.deviceName, dp.apiVersion,
+                                                  device_info_.dynamic_rendering,
+                                                  device_info_.synchronization2, has_portability_subset);
     std::fprintf(stderr, "%s\n", cap.report_line.c_str());
   }
   VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
@@ -1143,12 +1314,34 @@ bool Renderer::create_device(std::string& error) {
   info.ppEnabledExtensionNames = extensions.data();
   if (device_info_.is_mali_proprietary && mali_diagnostics_enabled()) {
     for (const char* extension : extensions) mali_log("enabled extension %s", extension);
-    mali_log("enabled dynamicRendering=%u synchronization2=%u maintenance4=%u anisotropy=%u BC=%u queues=%u",
-             f13.dynamicRendering, f13.synchronization2, f13.maintenance4, f2.features.samplerAnisotropy,
+    mali_log("enabled dynamicRendering=%u synchronization2=%u legacy11=%u maintenance4=%u anisotropy=%u BC=%u queues=%u",
+             int(device_info_.dynamic_rendering), int(device_info_.synchronization2),
+             int(device_info_.legacy_vulkan11), f13.maintenance4, f2.features.samplerAnisotropy,
              f2.features.textureCompressionBC, family_queues);
   }
   VK_TRY(vkCreateDevice(physical_, &info, nullptr, &device_), "vkCreateDevice");
   volkLoadDevice(device_);
+#if defined(__ANDROID__)
+  if (use_dynamic_ext) {
+    vkCmdBeginRendering = vkCmdBeginRenderingKHR;
+    vkCmdEndRendering = vkCmdEndRenderingKHR;
+  }
+  if (use_sync2_ext) {
+    vkCmdPipelineBarrier2 = vkCmdPipelineBarrier2KHR;
+    vkCmdWriteTimestamp2 = vkCmdWriteTimestamp2KHR;
+    vkQueueSubmit2 = vkQueueSubmit2KHR;
+  }
+#endif
+#if defined(__ANDROID__)
+  if (device_info_.legacy_vulkan11) {
+    const auto caps = android_vk_compat::evaluate(api_version, device_info_.dynamic_rendering,
+                                                  device_info_.synchronization2);
+    if (!android_vk_compat::install(device_, caps)) {
+      error = "failed to install Android Vulkan 1.1 compatibility layer";
+      return false;
+    }
+  }
+#endif
   {
     std::vector<uint8_t> initial_cache;
     pipeline_cache_loaded_ = false;
@@ -1197,7 +1390,7 @@ bool Renderer::create_device(std::string& error) {
     alloc_info.device = device_;
     alloc_info.pVulkanFunctions = &funcs;
     alloc_info.instance = instance_;
-    alloc_info.vulkanApiVersion = VK_API_VERSION_1_3;
+    alloc_info.vulkanApiVersion = std::min(api_version, uint32_t(VK_API_VERSION_1_3));
 #ifdef __ANDROID__
     // Unified mobile RAM: avoid VMA's default 256 MiB large-heap blocks that reserve ~200 MiB of slack.
     alloc_info.preferredLargeHeapBlockSize = 32ULL << 20;

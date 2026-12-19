@@ -984,6 +984,7 @@ bool Renderer::update_compact_hdr_scene() {
 }
 
 bool Renderer::set_msaa(uint32_t requested, std::string& error) {
+  if (device_info_.legacy_vulkan11) requested = 1;
   const uint32_t clamped = modern::clamp_msaa(requested);
   VkSampleCountFlagBits chosen = VK_SAMPLE_COUNT_1_BIT;
   for (uint32_t s : {4u, 2u}) {

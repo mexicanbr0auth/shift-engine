@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "drive/vehicle.h"
+#include "touch_controls.h"
+#include "ui.h"
 
 namespace carview {
 
@@ -72,6 +74,15 @@ class MultiGameInputHost {
   void sample_continuous(double vehicle_speed_mps, MultiGameControlActions& actions);
 
   bool has_gamepad() const;
+  // Android touch driving overlay (Ultra Minimal): always visible on
+  // Android so multi-game titles are playable without keyboard/gamepad.
+  void build_touch_overlay(ui::List& list, float screen_w, float screen_h, double now_s, double fps) const {
+#if defined(__ANDROID__)
+    touch_.build_overlay(list, screen_w, screen_h, now_s, false, nullptr, fps);
+#else
+    (void)list; (void)screen_w; (void)screen_h; (void)now_s; (void)fps;
+#endif
+  }
   std::string gamepad_name() const;
 
  private:
@@ -95,6 +106,7 @@ class MultiGameInputHost {
   const PadEntry* primary_pad() const;
   const WheelEntry* primary_wheel() const;
 
+  TouchControls touch_;
   std::vector<PadEntry> pads_;
   std::vector<WheelEntry> wheels_;
   bool mouse_dragging_ = false;
