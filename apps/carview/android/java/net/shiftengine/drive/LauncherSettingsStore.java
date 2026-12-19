@@ -50,10 +50,10 @@ public final class LauncherSettingsStore {
     public static final String KEY_DRS_OFF = "no-drs";
 
     public static final String[] PRESET_LABELS = {
-            "Low Power", "Perf 120", "Smooth 60", "Quality 30", "Best", "Mali Balanced", "Mali Perf", "Mali Quality"
+            "Low Power", "Perf 120", "Smooth 60", "Quality 30", "Best", "Mali Balanced", "Mali Perf", "Mali Quality", "Mali Legacy"
     };
     public static final String[] PRESET_VALUES = {
-            "low-power", "performance-120", "smooth-60", "quality-30", "ultra", "mali-balanced", "mali-performance", "mali-quality"
+            "low-power", "performance-120", "smooth-60", "quality-30", "ultra", "mali-balanced", "mali-performance", "mali-quality", "mali-legacy"
     };
 
     public static final String[] TOUCH_LABELS = { "Auto", "On", "Off" };
@@ -64,8 +64,8 @@ public final class LauncherSettingsStore {
 
     public static final String[] HUD_TOGGLE_LABELS = { "On", "Off" };
     public static final String[] HUD_TOGGLE_VALUES = { "on", "off" };
-    public static final String[] TOUCH_HUD_LABELS = { "Neon", "Classic", "Minimal", "Performance", "Custom" };
-    public static final String[] TOUCH_HUD_VALUES = { "neon", "classic", "minimal", "performance", "custom" };
+    public static final String[] TOUCH_HUD_LABELS = { "Ultra Minimal", "Neon", "Classic", "Performance", "Custom" };
+    public static final String[] TOUCH_HUD_VALUES = { "minimal", "neon", "classic", "performance", "custom" };
     public static final String[] TOUCH_SCALE_LABELS = { "80%", "90%", "100%", "110%", "120%", "130%" };
     public static final String[] TOUCH_SCALE_VALUES = { "80", "90", "100", "110", "120", "130" };
     public static final String[] TOUCH_OPACITY_LABELS = { "40%", "55%", "70%", "85%", "100%" };
@@ -88,8 +88,11 @@ public final class LauncherSettingsStore {
     public static final String[] TEXTURE_CAP_VALUES = {"0", "1024", "512", "256"};
     public static final String[] ANISOTROPY_LABELS = {"1x", "2x", "4x", "8x", "16x"};
     public static final String[] ANISOTROPY_VALUES = {"1", "2", "4", "8", "16"};
-    public static final String[] BCN_MODE_LABELS = {"Auto", "Force software"};
-    public static final String[] BCN_MODE_VALUES = {"auto", "software"};
+    // Texture format policy: which GPU format BC source textures are
+    // transcoded to. Unsupported choices fall back to Auto at runtime;
+    // "software" is the legacy value for RGBA8.
+    public static final String[] BCN_MODE_LABELS = {"Auto", "BC native", "RGBA8", "ETC2", "ASTC"};
+    public static final String[] BCN_MODE_VALUES = {"auto", "bc", "rgba8", "etc2", "astc"};
     public static final String[] GPU_WORLD_LABELS = {"Auto", "Direct", "GPU-driven"};
     public static final String[] GPU_WORLD_VALUES = {"auto", "direct", "gpu"};
     public static final String[] VK_QUEUE_LABELS = {"Default", "Single queue"};
