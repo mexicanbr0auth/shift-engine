@@ -122,7 +122,11 @@ struct Model {
   std::vector<Part> parts;
 };
 
-enum class TextureFormat : uint32_t { kRgba8 = 0, kBc1 = 1, kBc2 = 2, kBc3 = 3, kBc4 = 4, kBc5 = 5, kR8 = 6 };
+enum class TextureFormat : uint32_t {
+  kRgba8 = 0, kBc1 = 1, kBc2 = 2, kBc3 = 3, kBc4 = 4, kBc5 = 5, kR8 = 6, kRg8 = 7,
+  // Runtime-only transcode targets (never stored in .shiftbake files).
+  kEtc2Rgba = 8, kAstc4x4 = 9
+};
 
 struct TextureLevel {
   uint32_t width = 0, height = 0;

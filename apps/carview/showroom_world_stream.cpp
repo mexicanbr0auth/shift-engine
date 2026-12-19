@@ -72,6 +72,7 @@ bool texture_has_cutout_alpha(const bake::Texture& tex) {
     case bake::TextureFormat::kBc4:
     case bake::TextureFormat::kBc5:
     case bake::TextureFormat::kR8:
+    case bake::TextureFormat::kRg8:
       return false;
   }
   return false;

@@ -495,6 +495,7 @@ std::vector<SettingsPage::Row> SettingsPage::build() {
         {"performance-120", {"--preset", "performance-120"}},
         {"smooth-60", {"--preset", "smooth-60"}},
         {"quality-30", {"--preset", "quality-30"}},
+        {"Mali Legacy (Vulkan 1.1)", {"--preset", "mali-legacy"}},
         {"Mali Balanced", {"--preset", "mali-balanced"}},
         {"Mali Performance", {"--preset", "mali-performance"}},
         {"Mali Quality", {"--preset", "mali-quality"}},
@@ -623,11 +624,19 @@ std::vector<SettingsPage::Row> SettingsPage::build() {
         {"85%", {"--brake-dz-out", "0.85"}},
         {"90%", {"--brake-dz-out", "0.90"}},
         {"100%", {"--brake-dz-out", "1.00"}}}},
+#ifdef __ANDROID__
+      {"touch HUD preset",
+       {{"ultra minimal", {}}, {"neon", {"--touch-hud-preset", "neon"}},
+        {"classic", {"--touch-hud-preset", "classic"}},
+        {"performance", {"--touch-hud-preset", "performance"}},
+        {"custom", {"--touch-hud-preset", "custom"}}}},
+#else
       {"touch HUD preset",
        {{"neon", {}}, {"classic", {"--touch-hud-preset", "classic"}},
         {"minimal", {"--touch-hud-preset", "minimal"}},
         {"performance", {"--touch-hud-preset", "performance"}},
         {"custom", {"--touch-hud-preset", "custom"}}}},
+#endif
       {"touch HUD primary color",
        {{"preset", {}}, {"violet", {"--touch-hud-primary", "#A840FF"}},
         {"cyan", {"--touch-hud-primary", "#00D9FF"}},
@@ -1794,7 +1803,11 @@ LiveSettings SettingsPage::live_settings() const {
   ls.photo_wider_limits = pick_label("wider photo limits") == "on";
   {
     const std::string hud = pick_val("touch HUD preset");
+#ifdef __ANDROID__
+    ls.touch_hud_preset = hud.empty() ? "minimal" : hud;
+#else
     ls.touch_hud_preset = hud.empty() ? "neon" : hud;
+#endif
     ls.touch_hud_primary = pick_val("touch HUD primary color");
     ls.touch_hud_secondary = pick_val("touch HUD secondary color");
     ls.touch_hud_fps = pick_label("touch HUD FPS") != "off";
@@ -2198,7 +2211,11 @@ void SettingsPage::sync_from_live(const LiveSettings& live) {
   set_by_num("throttle deadzone out", c.deadzones.throttle_outside, 0.90);
   set_by_num("brake deadzone in", c.deadzones.brake_inside, 0.15);
   set_by_num("brake deadzone out", c.deadzones.brake_outside, 0.95);
+#ifdef __ANDROID__
+  set_by_val("touch HUD preset", live.touch_hud_preset == "minimal" ? "" : live.touch_hud_preset);
+#else
   set_by_val("touch HUD preset", live.touch_hud_preset == "neon" ? "" : live.touch_hud_preset);
+#endif
   set_by_val("touch HUD primary color", live.touch_hud_primary);
   set_by_val("touch HUD secondary color", live.touch_hud_secondary);
   set_by_label("touch HUD FPS", live.touch_hud_fps ? "on" : "off");
@@ -2705,14 +2722,37 @@ void SettingsPage::apply_graphics_preset(std::string_view preset_name) {
 #ifdef __ANDROID__
     set_row_val("resolution", "");
 #endif
-  } else if (pl == "mali-balanced") {
-    set_row_val("texture size", "");
-    set_row_val("output scaling", "");
+  } else if (pl == "mali-legacy" || pl == "mali_legacy" || pl == "vulkan-1.1") {
+    set_row_val("texture size", "1024");
+    set_row_val("ambient occlusion", "off");
+    set_row_val("contact shadows", "off");
+    set_row_val("shadow softness (pcss)", "off");
+    set_row_val("shadow distance", "near (0.75x)");
+    set_row_val("screen-space reflections", "off");
+    set_row_val("volumetric fog & beams", "off");
+    set_row_val("model lod", "low");
+    set_row_val("draw distance", "medium");
+    set_row_val("output scaling", "cas");
     set_row_val("anti-aliasing", "fxaa");
     set_row_bool("motion blur", false, "on", "off");
     set_row_bool("depth of field", false, "on", "off");
 #ifdef __ANDROID__
-    set_row_val("resolution", "");
+    set_row_val("resolution", "960x540");
+#endif
+  } else if (pl == "mali-balanced") {
+    set_row_val("texture size", "1024");
+    set_row_val("ambient occlusion", "off");
+    set_row_val("contact shadows", "off");
+    set_row_val("shadow softness (pcss)", "off");
+    set_row_val("shadow distance", "near (0.75x)");
+    set_row_val("screen-space reflections", "off");
+    set_row_val("volumetric fog & beams", "off");
+    set_row_val("output scaling", "cas");
+    set_row_val("anti-aliasing", "fxaa");
+    set_row_bool("motion blur", false, "on", "off");
+    set_row_bool("depth of field", false, "on", "off");
+#ifdef __ANDROID__
+    set_row_val("resolution", "1280x720");
 #endif
   } else if (pl == "mali-performance") {
     set_row_val("texture size", "1024");

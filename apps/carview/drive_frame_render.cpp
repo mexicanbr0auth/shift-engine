@@ -2344,7 +2344,8 @@ bool DriveSession::render_window_frame(uint64_t now, double frame_dt, bool menu_
 #ifdef __ANDROID__
           // ARM's Vulkan vendor ID is available even on older Mali drivers that report
           // driverID=0 or a generic driver name. Use it for Mali-family adaptation.
-          const bool mali_auto_drs = host.renderer.device_info().vendor_id == 0x13B5u;
+          const bool mali_auto_drs = host.renderer.device_info().vendor_id == 0x13B5u &&
+                                     host.active_graphics.dynamic_resolution;
 #else
           constexpr bool mali_auto_drs = false;
 #endif

@@ -95,6 +95,10 @@ void TrainerOverlay::move(int by) {
   row_ = ((row_ + by) % n + n) % n;
 }
 
+void TrainerOverlay::select_row(int row) {
+  row_ = std::clamp(row, 0, row_count() - 1);
+}
+
 void TrainerOverlay::step(int by, drive::TrainerState& state) {
   if (!state.config.cheats_enabled) {
     last_message_ = "TRAINER CHEATS DISABLED";
@@ -437,7 +441,20 @@ void draw_trainer_ui4(ui::List& l, float screen_w, float screen_h, const Trainer
        state.hidden_cars ? th.status_ok : th.text_secondary});
 
   spec.prompts = {{"DPAD_LR", "CHANGE"}, {"LB", "TAB"}, {"A", "APPLY"}, {"B", "CLOSE (F10)"}};
+#ifdef __ANDROID__
+  spec.detail_footer = "TOUCH: tap a tab or row. Tap < value > to change it. Tap the selected row to apply.";
+#endif
   overlay_ui::blade_screen(l, screen_w, screen_h, spec);
+#ifdef __ANDROID__
+  // Visible touch close target (the prompt bar itself has no hit zones).
+  const float s = screen_h / 720.0f;
+  const float x1 = screen_w - 52.0f * s, x0 = x1 - 132.0f * s;
+  const float y1 = screen_h - 62.0f * s, y0 = y1 - 42.0f * s;
+  l.add_hit(x0, y0, x1, y1, ui::kHitCancel, 0);
+  l.rect(x0, y0, x1, y1, ui::rgba(255, 255, 255, 255), 21.0f * s);
+  l.text(0.5f * (x0 + x1), y0 + 13.0f * s, "X  CLOSE",
+         ui4::style(ui::Font::kB, 15.0f * s, ui::rgba(0, 0, 0, 255), ui::Align::kCenter));
+#endif
 }
 
 }  // namespace carview

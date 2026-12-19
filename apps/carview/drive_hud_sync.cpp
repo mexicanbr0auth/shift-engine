@@ -1001,16 +1001,29 @@ void DriveSession::set_hud(int win_w, int win_h, const std::string& banner, cons
           carview::fill_pause_screen(*menu, now, pause_screen);
           if (menu->screen == PauseMenu::Screen::kMultiplayer) {
             netplay_refresh_network_status();
+            netplay_update();  // handshake/discovery keep running in the menu
             pause_screen.network_selection = netplay_menu_selection;
             pause_screen.network_lines = {
-              std::string(netplay_menu_selection == 0 ? "> " : "  ") + "Host ZeroTier session",
+              std::string(netplay_menu_selection == 0 ? "> " : "  ") + "Host session (LAN / ZeroTier)",
+#ifdef __ANDROID__
+              std::string(netplay_menu_selection == 1 ? "> " : "  ") + "Auto connect (same Wi-Fi, no code)",
+#else
               std::string(netplay_menu_selection == 1 ? "> " : "  ") + "VPN status: " + netplay_vpn_status,
+#endif
               std::string(netplay_menu_selection == 2 ? "> " : "  ") + "Join IPv4: " + (netplay_address.empty() ? "(tap/type address)" : netplay_address),
               std::string(netplay_menu_selection == 3 ? "> " : "  ") + "Session code: " + (netplay_code.empty() ? "(enter 16 hex digits)" : netplay_code),
               std::string(netplay_menu_selection == 4 ? "> " : "  ") + "Join session",
+#ifdef __ANDROID__
+              std::string(netplay_menu_selection == 5 ? "> " : "  ") + "Relay IPv4 (AWS): " + (netplay_relay_address.empty() ? "(tap/type relay IP)" : netplay_relay_address),
+              std::string(netplay_menu_selection == 6 ? "> " : "  ") + "Host PUBLIC (via relay)",
+              std::string(netplay_menu_selection == 7 ? "> " : "  ") + "Join PUBLIC (via relay)",
+              std::string(netplay_menu_selection == 8 ? "> " : "  ") + "Disconnect",
+#else
               std::string(netplay_menu_selection == 5 ? "> " : "  ") + "Disconnect",
+#endif
               "Status: " + netplay_status,
-              "Local VPN address: " + (netplay_local_address.empty() ? "not available" : netplay_local_address),
+              "Local address: " + (netplay_local_address.empty() ? "not available" : netplay_local_address) +
+                  " (" + netplay_vpn_status + ")",
               "State sync only: no shared collisions, races, or progression."
             };
           }
@@ -1325,6 +1338,7 @@ void DriveSession::set_hud(int win_w, int win_h, const std::string& banner, cons
         }
         if (app.rally_results_open) d.rally_results = &app.rally_results_state;
         d.touch_hud_active = app.touch_controls.visible(touch_clock_s()) && !touch_blocks_driving();
+        d.touch_hud_preset = int(app.touch_controls.hud_preset());
         d.metric_units = app.metric_units;
         replay_viewer.set_metric_units(app.metric_units);
         d.subtitle_active = !app.campaign.is_cinematic_camera_active() &&

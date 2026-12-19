@@ -269,7 +269,7 @@ void render_digital_dial(ui::List& l, const DriveHud& st, const Layout& g) {
   float rx = g.R(1214), by = g.B(668);
   if (st.touch_hud_active) {
     TouchRect mm_r, tach_r;
-    TouchControls::hud_safe_rects(g.w, g.h, mm_r, tach_r);
+    TouchControls::hud_safe_rects(g.w, g.h, mm_r, tach_r, {}, 1.0f, TouchHudPreset(st.touch_hud_preset));
     rx = tach_r.x1 * g.w;
     by = tach_r.y1 * g.h;
     s = std::min(g.s, std::max(0.55f * g.s, (tach_r.w() * g.w) / 224.0f));
@@ -378,7 +378,7 @@ void dial_drawn(ui::List& l, const DriveHud& st, const Layout& g) {
   float cx = g.R(1122), cy = g.B(587);
   if (st.touch_hud_active) {
     TouchRect mm_r, tach_r;
-    TouchControls::hud_safe_rects(g.w, g.h, mm_r, tach_r);
+    TouchControls::hud_safe_rects(g.w, g.h, mm_r, tach_r, {}, 1.0f, TouchHudPreset(st.touch_hud_preset));
     s = std::min(g.s, (tach_r.h() * g.h) / 184.0f);
     cx = tach_r.cx() * g.w;
     cy = tach_r.cy() * g.h;
@@ -399,7 +399,7 @@ void dial(ui::List& l, const DriveHud& st, const Layout& g) {
   SceneFrame f{g.w - 1280 * s, g.h - 720 * s, s};  // bottom-right anchored
   if (st.touch_hud_active) {
     TouchRect mm_r, tach_r;
-    TouchControls::hud_safe_rects(g.w, g.h, mm_r, tach_r);
+    TouchControls::hud_safe_rects(g.w, g.h, mm_r, tach_r, {}, 1.0f, TouchHudPreset(st.touch_hud_preset));
     s = std::min(g.s, (tach_r.h() * g.h) / 184.0f);
     f = SceneFrame{tach_r.cx() * g.w - gx * s, tach_r.cy() * g.h - gy * s, s};
   }

@@ -30,6 +30,11 @@ int main(){
           "interpolate position and speed");
     check(std::fabs(std::fabs(sampled.heading)-3.14159265f)<0.01f,"interpolate heading over short arc");
     check(!buffer.push(b,1200000),"buffer rejects duplicate sequence");
+    // Dead reckoning past the newest sample, capped at 250 ms.
+    check(buffer.sample_extrapolated(1200000,sampled)&&std::fabs(sampled.x-20.0f)<1e-4f,
+          "extrapolate one step past newest");
+    check(buffer.sample_extrapolated(2000000,sampled)&&std::fabs(sampled.x-35.0f)<1e-4f,
+          "extrapolation capped at 250ms");
     check(buffer.fresh(1200000)&&!buffer.fresh(2200001),"buffer reports stale peer state");
     buffer.clear(); check(buffer.size()==0&&!buffer.sample(2000000,sampled),"clear interpolation buffer");
   }
@@ -53,6 +58,60 @@ int main(){
     cs.sequence=2;client.send(cs);got_host=false;
     for(int i=0;i<100&&!got_host;++i){got_host=host.receive(hs);if(!got_host)std::this_thread::sleep_for(milliseconds(2));}
     check(got_host&&hs.sequence==2,"accept newer state");
+  }
+  // Secure v2: authenticated handshake, state exchange, wrong-code rejection,
+  // reconnect with sequence reset, and LAN discovery reply.
+  {
+    using namespace std::chrono;
+    const uint16_t port=uint16_t(42000+(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count()%15000));
+    drive::netplay::TransportOptions secure; secure.secure_v2=true;
+    drive::netplay::PeerTransport host,client,bad;std::string error;
+    check(host.open_host(port,0xABCDEF123456789ULL,11,&error,secure),"v2 open host");
+    check(client.open_join("127.0.0.1",port,0xABCDEF123456789ULL,22,&error,secure),"v2 open client");
+    drive::netplay::VehicleState cs{0xABCDEF123456789ULL,22,1,7,4,0,9,0.3f,12},hs{};
+    bool linked=false;
+    for(int i=0;i<200&&!linked;++i){
+      client.poll();host.poll();
+      drive::netplay::VehicleState tmp{};
+      host.receive(tmp);client.receive(tmp);
+      linked=host.connected()&&client.connected();
+      if(!linked)std::this_thread::sleep_for(milliseconds(2));
+    }
+    check(linked,"v2 handshake establishes link");
+    bool got=false;
+    for(int i=0;i<100&&!got;++i){client.send(cs);got=host.receive(hs);if(!got)std::this_thread::sleep_for(milliseconds(2));}
+    check(got&&hs.peer==22&&hs.sequence==1,"v2 authenticated state received");
+    // Wrong session code must never establish or inject state.
+    check(bad.open_join("127.0.0.1",port,0x1111222233334444ULL,33,&error,secure),"v2 open wrong-code client");
+    for(int i=0;i<30;++i){bad.poll();drive::netplay::VehicleState tmp{};host.receive(tmp);bad.receive(tmp);
+      std::this_thread::sleep_for(milliseconds(2));}
+    check(!bad.connected(),"v2 wrong session code rejected");
+    // Reconnect: fresh client transport, sequence restarts at 1.
+    client.close();
+    drive::netplay::PeerTransport client2;
+    check(client2.open_join("127.0.0.1",port,0xABCDEF123456789ULL,22,&error,secure),"v2 reopen client");
+    linked=false;
+    for(int i=0;i<200&&!linked;++i){
+      client2.poll();host.poll();
+      drive::netplay::VehicleState tmp{};
+      host.receive(tmp);client2.receive(tmp);
+      linked=client2.connected();
+      if(!linked)std::this_thread::sleep_for(milliseconds(2));
+    }
+    cs.sequence=1;got=false;
+    for(int i=0;i<100&&!got;++i){client2.send(cs);got=host.receive(hs);if(!got)std::this_thread::sleep_for(milliseconds(2));}
+    check(linked&&got&&hs.sequence==1,"v2 reconnect resets sequence");
+    check(host.stats().rx_packets>0,"v2 stats count packets");
+    // Discovery: broadcast probe gets a reply naming the host endpoint.
+    drive::netplay::HostDiscovery discovery;
+    check(discovery.start(port,&error),"discovery starts");
+    bool found=false;
+    for(int i=0;i<200&&!found;++i){
+      host.poll();drive::netplay::VehicleState tmp{};host.receive(tmp);
+      found=!discovery.poll().empty();
+      if(!found)std::this_thread::sleep_for(milliseconds(5));
+    }
+    check(found,"discovery finds LAN host");
   }
   return fail?1:0;
 }

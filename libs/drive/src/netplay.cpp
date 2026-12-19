@@ -1,4 +1,5 @@
 #include "drive/netplay.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 namespace drive::netplay {
@@ -72,6 +73,27 @@ bool VehicleStateBuffer::sample(uint64_t target_time_us, VehicleState& out) cons
     return true;
   }
   out = samples_[(begin_ + size_ - 1u) % kCapacity].state;
+  return true;
+}
+
+bool VehicleStateBuffer::sample_extrapolated(uint64_t target_time_us, VehicleState& out,
+                                             uint64_t max_extrapolate_us) const {
+  if (!sample(target_time_us, out)) return false;
+  if (size_ < 2) return true;
+  const Sample& newest = samples_[(begin_ + size_ - 1u) % kCapacity];
+  if (target_time_us <= newest.received_at_us) return true;
+  const Sample& prev = samples_[(begin_ + size_ - 2u) % kCapacity];
+  const uint64_t span = newest.received_at_us - prev.received_at_us;
+  if (span == 0) return true;
+  const uint64_t ahead = std::min(target_time_us - newest.received_at_us, max_extrapolate_us);
+  const float t = static_cast<float>(ahead) / static_cast<float>(span);
+  out = newest.state;
+  out.x += (newest.state.x - prev.state.x) * t;
+  out.y += (newest.state.y - prev.state.y) * t;
+  out.z += (newest.state.z - prev.state.z) * t;
+  constexpr float kTau = 6.2831853071795864769f;
+  out.heading = newest.state.heading +
+                std::remainder(newest.state.heading - prev.state.heading, kTau) * t;
   return true;
 }
 

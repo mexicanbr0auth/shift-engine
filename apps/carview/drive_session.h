@@ -246,6 +246,7 @@ struct DriveSession {
   uint32_t prev_codriver_completed = 0;
   drive::Vehicle vehicle;
   drive::netplay::PeerTransport netplay_transport;
+  drive::netplay::HostDiscovery netplay_discovery;
   drive::netplay::VehicleStateBuffer netplay_states;
   drive::netplay::VehicleState netplay_remote{};
   bool netplay_have_remote = false;
@@ -253,6 +254,8 @@ struct DriveSession {
   uint32_t netplay_peer = 0, netplay_sequence = 0;
   int netplay_menu_selection = 0;
   std::string netplay_address, netplay_code, netplay_local_address, netplay_status = "Offline";
+  std::string netplay_relay_address;
+  bool netplay_relay_loaded = false;
   std::string netplay_vpn_status = "VPN not detected";
   bool netplay_text_input = false;
   uint64_t netplay_next_send_us = 0, netplay_last_interface_scan_us = 0;
@@ -717,8 +720,12 @@ struct DriveSession {
   void open_replay_viewer(bool browser_if_empty);
   std::vector<PromoCarCandidate> gather_promo_candidates();
   void place_world();
-  bool netplay_host(std::string* error = nullptr);
-  bool netplay_join(std::string* error = nullptr);
+  bool netplay_host(std::string* error = nullptr, bool public_relay = false);
+  bool netplay_join(std::string* error = nullptr, bool public_relay = false);
+  bool netplay_find_lan(std::string* error = nullptr);
+  bool netplay_auto(std::string* error = nullptr);  // Android: discover or host, no code/IP entry
+  bool netplay_auto_searching = false;
+  uint64_t netplay_auto_deadline_us = 0;
   void netplay_refresh_network_status();
   void netplay_disconnect();
   void netplay_update();

@@ -16,6 +16,10 @@ class VehicleStateBuffer {
   static constexpr size_t kCapacity = 32;
   bool push(const VehicleState& state, uint64_t received_at_us);
   bool sample(uint64_t target_time_us, VehicleState& state) const;
+  // Like sample(), but dead-reckons past the newest sample using the last
+  // two samples' velocity, capped at max_extrapolate_us (packet-loss cover).
+  bool sample_extrapolated(uint64_t target_time_us, VehicleState& state,
+                           uint64_t max_extrapolate_us = 250000) const;
   bool fresh(uint64_t now_us, uint64_t timeout_us = 1000000) const;
   void clear();
   size_t size() const { return size_; }

@@ -665,7 +665,8 @@ void test_lazy_targets_and_reflection_schedule() {
   CHECK(hot[0] > 9.0f && hot[0] > hot[1] && hot[1] > hot[2] && hot[1] > 4.0f);
   // Graphics presets map all 4 hardware tiers cleanly for Phase B.
   {
-    carview::GraphicsPresetSpec lp, lo, hi, ul, mali_perf, mali_quality;
+    carview::GraphicsPresetSpec lp, lo, hi, ul, mali_perf, mali_quality, mali_balanced,
+        mali_legacy;
     CHECK(carview::resolve_graphics_preset("mali-performance", mali_perf));
     CHECK(carview::resolve_graphics_preset("mali-quality", mali_quality));
     CHECK(mali_perf.msaa == 1 && mali_perf.low_preset && mali_perf.shadows == "low" &&
@@ -676,6 +677,17 @@ void test_lazy_targets_and_reflection_schedule() {
           mali_quality.gtao == SsaoQuality::kLow && mali_quality.ssr == SsrQuality::kOff &&
           mali_quality.volumetric_fog == VolumetricFog::kQuarter &&
           mali_quality.shadow_distance == ShadowDistance::kDefault);
+    CHECK(carview::resolve_graphics_preset("mali-balanced", mali_balanced));
+    CHECK(mali_balanced.msaa == 1 && mali_balanced.anisotropy == 2.0f &&
+          mali_balanced.gtao == SsaoQuality::kOff &&
+          mali_balanced.shadow_pcss == ShadowPcss::kOff &&
+          mali_balanced.volumetric_fog == VolumetricFog::kOff &&
+          mali_balanced.shadow_distance == ShadowDistance::kNear);
+    CHECK(carview::resolve_graphics_preset("mali-legacy", mali_legacy));
+    CHECK(mali_legacy.msaa == 1 && mali_legacy.low_preset &&
+          mali_legacy.anisotropy == 2.0f && mali_legacy.gtao == SsaoQuality::kOff &&
+          mali_legacy.volumetric_fog == VolumetricFog::kOff &&
+          mali_legacy.shadow_distance == ShadowDistance::kNear);
     CHECK(carview::resolve_graphics_preset("low-power", lp));
     CHECK(carview::resolve_graphics_preset("low", lo));
     CHECK(carview::resolve_graphics_preset("high", hi));

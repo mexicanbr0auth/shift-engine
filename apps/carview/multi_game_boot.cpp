@@ -9110,8 +9110,16 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
         (void)reload_world_or_hub(hot_swap_tracks[hot_swap_track_idx], 3u);
       }
       if (actions.toggle_pause) {
+#if defined(__ANDROID__)
+        // The disc ui4 pause scene renders broken at phone aspect ratios;
+        // the engine shell menu is the Android pause menu.
+        if (game_shell.is_open()) game_shell.close();
+        else game_shell.open(ShellScreen::kMainMenu);
+        ui4_host.set_screen(MultiGameUiScreen::kHud);
+#else
         ui4_host.set_screen(ui4_host.active_screen() == MultiGameUiScreen::kPause ? MultiGameUiScreen::kHud
                                                                                   : MultiGameUiScreen::kPause);
+#endif
         std::printf("[%s] ui4-screen -> %s (%s)\n", badge.c_str(),
                     multi_game_ui_screen_name(ui4_host.active_screen()),
                     ui4_host.active_scene_name().empty() ? "fallback" : ui4_host.active_scene_name().c_str());
@@ -9458,6 +9466,13 @@ int run_multi_game_drive(const DriveConfig& cfg, const shift::IGameModule& game_
                       active_hub, badge, active_car_label, display_track_label, gpu_label, cam_name, radio_line,
                       audio_host.active_vo_subtitle(), career_line, mode_ov, rw, rh, cfg.metric_units, ui_list,
                       is_fh2 ? &fh2_mctx : nullptr);
+#if defined(__ANDROID__)
+        if (!game_shell.is_open() && ui4_host.active_screen() == MultiGameUiScreen::kHud) {
+          const double now_s =
+              std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+          input_host.build_touch_overlay(ui_list, float(rw), float(rh), now_s, 0.0);
+        }
+#endif
         const std::string cd_label = race_flow.countdown_label();
         if (!cd_label.empty() && ui4_host.active_screen() == MultiGameUiScreen::kHud) {
           const uint32_t cd_acc = is_fm4 ? ui::rgba(198, 28, 42, 255)

@@ -1083,18 +1083,42 @@ bool resolve_graphics_preset(std::string_view name, GraphicsPresetSpec& out) {
     return true;
   }
   if (p == "mali-balanced") {
-    out = {"mali-balanced", 1, false, "low", true, 4.0f, 60, 0.25f,
-           modern::SsaoQuality::kLow, modern::ContactShadows::kOff, false, modern::VelocityBlur::kOff,
-           modern::ShadowPcss::kLow, modern::SsrQuality::kOff, modern::VolumetricFog::kQuarter, false,
-           modern::LodQuality::kMedium, modern::LodQuality::kMedium, 0.0f};
+    // Recalibrated for Mali-G57-class TBDR: native resolution + full textures
+    // + GTAO/PCSS/fog made "Balanced" slower than Medium.  The Android layer
+    // pairs this with 720p CAS and a 1024 texture cap; Quality keeps the
+    // expensive path for stronger Mali parts.
+    out = {"mali-balanced", 1, false, "low", true, 2.0f, 60, 0.25f,
+           modern::SsaoQuality::kOff, modern::ContactShadows::kOff, false, modern::VelocityBlur::kOff,
+           modern::ShadowPcss::kOff, modern::SsrQuality::kOff, modern::VolumetricFog::kOff, false,
+           modern::LodQuality::kMedium, modern::LodQuality::kMedium, 0.0f,
+           modern::ShadowDistance::kNear};
+    return true;
+  }
+  if (p == "mali-legacy" || p == "mali_legacy" || p == "vulkan-1.1") {
+    out = {"mali-legacy", 1, true, "low", true, 2.0f, 60, 0.125f,
+           modern::SsaoQuality::kOff, modern::ContactShadows::kOff, false, modern::VelocityBlur::kOff,
+           modern::ShadowPcss::kOff, modern::SsrQuality::kOff, modern::VolumetricFog::kOff, false,
+           modern::LodQuality::kLow, modern::LodQuality::kMedium, 0.0f,
+           modern::ShadowDistance::kNear};
     return true;
   }
   if (p == "mali-performance") {
+#ifdef __ANDROID__
+    // Entry-level Mali (G57-class) profile: AF/model LOD/env-map refresh are
+    // not free on TBDR + unified memory.  Keep the 540p Android layer, but
+    // stop paying medium model LOD and 4x AF in the performance preset.
+    out = {"mali-performance", 1, true, "low", true, 2.0f, 60, 0.125f,
+           modern::SsaoQuality::kOff, modern::ContactShadows::kOff, false, modern::VelocityBlur::kOff,
+           modern::ShadowPcss::kOff, modern::SsrQuality::kOff, modern::VolumetricFog::kOff, false,
+           modern::LodQuality::kLow, modern::LodQuality::kMedium, 0.0f,
+           modern::ShadowDistance::kNear};
+#else
     out = {"mali-performance", 1, true, "low", true, 4.0f, 60, 0.25f,
            modern::SsaoQuality::kOff, modern::ContactShadows::kOff, false, modern::VelocityBlur::kOff,
            modern::ShadowPcss::kOff, modern::SsrQuality::kOff, modern::VolumetricFog::kOff, false,
            modern::LodQuality::kMedium, modern::LodQuality::kMedium, 0.0f,
            modern::ShadowDistance::kNear};
+#endif
     return true;
   }
   if (p == "mali-quality") {

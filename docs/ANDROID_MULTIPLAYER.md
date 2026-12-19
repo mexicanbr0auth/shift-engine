@@ -1,18 +1,27 @@
-# Android private-network multiplayer (prototype)
+# Android online free-roam multiplayer (prototype)
 
 The original project has no game-session netcode. Its existing Wi-Fi Sync moves
 files and saves, and its UDP telemetry is one-way; neither is used for driving.
 This fork is beginning a separate, opt-in free-roam peer protocol. This is not
 Xbox Live emulation and does not modify game assets or saves.
 
-## ZeroTier setup target
+## Connection options
 
-Both Android devices will need to join the same private ZeroTier network. The
-host device will listen on a UDP port and the joining device will target the
-host's ZeroTier-managed IPv4 address. No PC or public port-forwarding is needed.
-Keep the network private and only authorize devices you recognize. Android may
-suspend the game or VPN in the background; keep both apps allowed to run while
-playing.
+Same Wi-Fi (LAN): the host listens on UDP 38741 and the joining device can use
+**Find LAN host** (broadcast discovery) to fill the host IPv4 automatically.
+Different networks: join the same private ZeroTier network and target the
+host's ZeroTier-managed IPv4 address. No PC or public port-forwarding is
+needed either way.
+
+Public internet: run the relay (`tools/netplay_relay.py`, installer for EC2 in
+`tools/install-relay-aws.sh`) on any small VPS with UDP 38741 open. Both
+phones connect outbound to the relay, which forwards packets between the two
+endpoints of a session; this works behind CGNAT with no port forwarding and
+no VPN. In the menu, set **Relay IPv4** once (persisted), then **Host PUBLIC**
+or **Join PUBLIC** with the session code. The relay never sees the code and
+cannot forge packets. Keep the ZeroTier network private and only authorize
+devices you recognize. Android may suspend the game or VPN in the background;
+keep both apps allowed to run while playing.
 
 ## Current implementation status
 
@@ -20,17 +29,27 @@ playing.
 `libs/drive/src/netplay.cpp` encodes/decodes its big-endian fields and CRC32.
 The decoder rejects malformed lengths, bad versions/checksums, NaN/Infinity,
 implausible coordinates, and excessive speed. `PeerTransport` provides a
-non-blocking one-peer UDP host/join transport. The host learns the peer endpoint
-only from a valid packet carrying the expected session code; subsequent packets
-from another endpoint are ignored. Join mode only accepts packets from the
-configured host address and port. Both sides reject duplicate and out-of-order
-sequence numbers, with wrap-safe comparison. The receiver drains at most 16
-datagrams per poll so malformed traffic cannot monopolize a frame. Unit tests
-cover codec validation and local UDP exchange.
+non-blocking one-peer UDP host/join transport.
+
+On Android the transport runs the secure v2 protocol: a nonce handshake
+authenticated with HMAC-SHA256 keyed by the session code (the code itself
+never goes on the wire; packets carry a derived public session id), per-packet
+authentication, 1 Hz ping/pong with RTT and packet-loss stats shown in the
+menu, 3 s silence detection, and automatic re-handshake/reconnect — including
+from a changed endpoint — with sequence reset. A wrong session code never
+establishes a link. LAN discovery (`HostDiscovery`) broadcasts a probe on UDP
+38741; a hosting device replies with its endpoint so the joiner only needs the
+session code. Other platforms keep the legacy v1 CRC packet behavior. Both
+sides reject duplicate and out-of-order sequence numbers, with wrap-safe
+comparison. The receiver drains at most 16 datagrams per poll so malformed
+traffic cannot monopolize a frame. Unit tests cover codec validation, local
+UDP exchange, the v2 handshake, wrong-code rejection, reconnect, and
+discovery (UDP tests need a host that permits localhost UDP).
 
 `VehicleStateBuffer` is a fixed-capacity (32 sample) interpolation buffer with
-wrap-safe sequence checks, shortest-arc heading interpolation, and a freshness
-timeout query. The free-roam session now polls the transport without blocking,
+wrap-safe sequence checks, shortest-arc heading interpolation, a freshness
+timeout query, and capped dead-reckoning extrapolation (250 ms) to cover
+packet loss. The free-roam session now polls the transport without blocking,
 sends vehicle snapshots at 20 Hz, and draws a remote car instance using a
 100 ms interpolation delay. The pause menu exposes **ONLINE FREEROAM** with
 Host, IPv4 and session-code entry, Join, and Disconnect controls. While this
@@ -44,21 +63,22 @@ touch, a gamepad, or a keyboard.
 
 ## Current playable slice
 
-1. Install and authorize both phones on the same private ZeroTier network.
+1. Same Wi-Fi, or install and authorize both phones on the same private
+   ZeroTier network.
 2. Load the same world (Colorado) and enter free roam on both phones.
-3. On the host, open Pause → ONLINE FREEROAM → Host ZeroTier session. Share the
-   displayed ZeroTier IPv4 and 16-digit session code with the other player.
-4. On the joining phone, select Join IPv4 and enter the host address, select
-   Session code and enter the code, then select Join session. VPN presence is
-   shown automatically, but the peer address and session code still come from
-   the host; automatic peer discovery is not implemented.
-5. Once the status says connected, drive around. The other player's position,
-   heading and speed are sent over UDP; the remote car currently uses the local
-   player's loaded car model as a visual placeholder.
+3. On the host, open Pause → ONLINE FREEROAM → Host session. Share the
+   displayed local IPv4 and 16-digit session code with the other player.
+4. On the joining phone, select Find LAN host (same Wi-Fi) to fill the host
+   address automatically, or enter the ZeroTier IPv4 manually. Enter the
+   session code, then select Join session.
+5. Once the status says connected (with ping/loss), drive around. The other
+   player's position, heading and speed are sent over UDP at 20 Hz; the remote
+   car currently uses the local player's loaded car model as a visual
+   placeholder. If a peer goes silent, the link auto-reconnects.
 
 This is an early free-roam slice, not full synchronized multiplayer. It has no
 shared physics or collisions, no vehicle-specific remote model selection, no
-race sessions, progression/save sharing, NAT traversal, reconnect handshake, or
-server/relay. Both phones must have compatible world data and remain reachable
-on the private VPN. A fresh Android build and two-device play session are still
-required to confirm the UI, VPN routing, and rendered transform on hardware.
+race sessions, progression/save sharing, NAT traversal, or server/relay. Both
+phones must have compatible world data and remain reachable on the LAN or
+private VPN. A two-device play session is still required to confirm the UI,
+routing, and rendered transform on hardware.

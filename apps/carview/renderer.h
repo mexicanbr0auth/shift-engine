@@ -894,6 +894,8 @@ class Renderer {
   void set_skip_scene(bool skip) { skip_scene_ = skip; }
   bool skip_scene() const { return skip_scene_; }
   bool bc_compression_supported() const { return bc_compression_supported_; }
+  bool etc2_compression_supported() const { return etc2_compression_supported_; }
+  bool astc_compression_supported() const { return astc_compression_supported_; }
   bool depth_clamp_supported() const { return depth_clamp_supported_; }
   void set_hdr_pattern(uint32_t pattern, float pattern_nits = 1000.0f) {
     if ((pattern != 0) != (hdr_pattern_ != 0)) targets_dirty_ = true;
@@ -1016,8 +1018,12 @@ class Renderer {
     bool is_turnip = false;
     bool is_mali_proprietary = false;
     bool has_timestamps = false;
+    bool dynamic_rendering = false;
+    bool synchronization2 = false;
+    bool legacy_vulkan11 = false;
   };
   const DeviceInfo& device_info() const { return device_info_; }
+  bool legacy_vulkan11() const { return device_info_.legacy_vulkan11; }
   struct FrameTimings {
     double fence_wait_ms = 0.0;
     double acquire_ms = 0.0;
@@ -1252,6 +1258,8 @@ class Renderer {
   bool in_render_pass_ = false;
   bool skip_scene_ = false;
   bool bc_compression_supported_ = false;
+  bool etc2_compression_supported_ = false;
+  bool astc_compression_supported_ = false;
   bool depth_clamp_supported_ = false;
   bool b10g11r11_supported_ = false;
   bool compact_hdr_scene_ = false;

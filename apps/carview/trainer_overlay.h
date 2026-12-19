@@ -45,6 +45,7 @@ class TrainerOverlay {
   Tab active_tab() const { return tab_; }
 
   void move(int by);
+  void select_row(int row);
   void step(int by, drive::TrainerState& state);
   TrainerActionOutcome activate(drive::TrainerState& state, int64_t& credits, int& wristband_points,
                                 int& collected_wristband, double now_s, bool in_race);

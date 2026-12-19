@@ -774,6 +774,14 @@ add_test(NAME multi_game_localization_tests COMMAND multi_game_localization_test
 add_test(NAME multi_game_localization_corpus COMMAND multi_game_localization_tests --corpus)
 set_tests_properties(multi_game_localization_corpus PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS corpus)
 
+if(NOT EMSCRIPTEN AND TARGET shift_volk)
+  add_executable(android_vulkan_compat_tests android_vulkan_compat_tests.cpp
+                 ../apps/carview/android_vulkan_compat.cpp)
+  target_include_directories(android_vulkan_compat_tests PRIVATE ../apps/carview)
+  target_link_libraries(android_vulkan_compat_tests PRIVATE shift_volk)
+  add_test(NAME android_vulkan_compat_tests COMMAND android_vulkan_compat_tests)
+endif()
+
 if(ANDROID AND TARGET shift_volk)
   add_executable(mali_vulkan_probe mali_vulkan_probe.cpp)
   target_include_directories(mali_vulkan_probe PRIVATE ../apps/carview)
@@ -781,6 +789,10 @@ if(ANDROID AND TARGET shift_volk)
   add_test(NAME mali_vulkan_probe COMMAND mali_vulkan_probe)
   set_tests_properties(mali_vulkan_probe PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+add_executable(texture_codec_tests texture_codec_tests.cpp)
+target_include_directories(texture_codec_tests PRIVATE ../apps/carview)
+add_test(NAME texture_codec_tests COMMAND texture_codec_tests)
 
 # Direct private-network multiplayer vehicle-state packet validation.
 add_executable(netplay_tests netplay_tests.cpp)

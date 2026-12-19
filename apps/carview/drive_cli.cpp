@@ -26,6 +26,9 @@
 #include "settings.h"
 #include "shift/title_registry.h"
 #include "ui.h"
+#ifdef __ANDROID__
+#include "android_system_vulkan.h"
+#endif
 
 namespace carview {
 
@@ -40,7 +43,7 @@ void drive_usage() {
                "           user folder's settings.txt; the window reads it first) --no-settings\n"
                "  mods:    --mods <dir> (default: the user folder's mods/, the window only) --no-mods\n"
                "  look:    --size WxH|auto|native --fullscreen | --no-fullscreen --msaa 1|2|4\n"
-               "           --preset retail|low|medium|high|ultra|low-power|performance-120|smooth-60|quality-30|mali-balanced|mali-performance|mali-quality\n"
+               "           --preset retail|low|medium|high|ultra|low-power|performance-120|smooth-60|quality-30|mali-legacy|mali-balanced|mali-performance|mali-quality\n"
                "           --no-post --bloom | --no-bloom --exposure x --shadows off|low|high\n"
                "           --shadow-distance near|default|far|very-far|ultra --vsync on|off|adaptive\n"
                "           --fps-cap N --view chase|front --hud --no-reverse-z --language code\n"
@@ -180,6 +183,7 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
   }
   bool cli_vrs_explicit = false;
   bool cli_shadows_explicit = false;
+  bool cli_shadow_distance_explicit = false;
   bool cli_bloom_explicit = false;
   for (size_t i = 0; i < args.size(); ++i) {
     const std::string a = args[i];
@@ -718,6 +722,7 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
       else if (a == "--hex-tiling" || a == "--no-hex-tiling") cli_hextile_explicit = true;
       else if (a == "--velocity-blur") cli_velblur_explicit = true;
       else if (a == "--shadow-pcss") cli_pcss_explicit = true;
+      else if (a == "--shadow-distance") cli_shadow_distance_explicit = true;
       else if (a == "--ssr") cli_ssr_explicit = true;
       else if (a == "--volumetric-fog") cli_volfog_explicit = true;
       else if (a == "--car-detail" || a == "--no-car-detail") cli_cardetail_explicit = true;
@@ -796,11 +801,15 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
   // Apply scalable Phase A + B SOTA defaults per graphics preset unless explicitly overridden via CLI/settings.
   // Both desktop and Android share resolve_graphics_preset() as the single source of truth.
 #ifdef __ANDROID__
-  // Default fresh Android installs (no explicit --preset, --msaa, or --shadows) to smooth-60
-  // (720p CAS, 2x MSAA, VRS, crisp 2-cascade shadows, bloom, high draw distance) rather than
-  // desktop retail (4x MSAA + high shadows).
+  // Fresh Android installs must not inherit the desktop-ish smooth-60
+  // default on ARM Mali: on Mali-G57 it means 720p base, 2x MSAA and high
+  // draw distance before DRS collapses the image.  Use the Mali profile
+  // unless the user explicitly chose a preset/MSAA/shadow setting.
   if (!cli_preset_explicit && preset_name.empty() && !cli_msaa_explicit && !cli_shadows_explicit) {
-    preset_name = "smooth-60";
+    const AndroidSystemVulkan probe = probe_android_system_vulkan();
+    preset_name = probe.legacy_vulkan11 ? "mali-legacy"
+                  : probe.gpu.vendorID == 0x13b5 ? "mali-performance"
+                                                 : "smooth-60";
   }
 #endif
   {
@@ -822,6 +831,9 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
       }
       if (!cli_model_lod_explicit) cli_graphics.model_lod = pspec.model_lod;
       if (!cli_draw_dist_explicit) cli_graphics.draw_distance = pspec.draw_distance;
+#ifdef __ANDROID__
+      if (!cli_shadow_distance_explicit) cli_graphics.shadow_distance = pspec.shadow_distance;
+#endif
       if (!cli_ssao_explicit) cli_graphics.ssao = pspec.gtao;
       if (!cli_sscs_explicit) cli_graphics.contact_shadows = pspec.contact_shadows;
       if (!cli_hextile_explicit) cli_graphics.hex_tiling = pspec.hex_tiling;
@@ -899,13 +911,31 @@ bool DriveConfig::parse(int argc, char** argv, int& exit_code) {
         }
         if (motion_blur_flag < 0) motion_blur_flag = 0;
         if (dof_flag < 0) dof_flag = 0;
+      } else if (pl == "mali-legacy" || pl == "mali_legacy" || pl == "vulkan-1.1") {
+        if (!cli_aa_explicit) cli_graphics.aa = carview::modern::AaMode::kFxaaWorld;
+        if (!cli_vrs_explicit) cli_graphics.vrs = true;
+        if (!cli_texcap_explicit) cli_graphics.texture_cap = carview::modern::TextureCap::k1024;
+        if (!cli_scale_explicit) {
+          cli_graphics.scale = 1;
+          cli_graphics.base_540p = true;
+        }
+        if (!cli_output_explicit) {
+          cli_graphics.upscaler = carview::modern::Upscaler::kCas;
+          cli_graphics.sharpening = 55.0f;
+        }
+        if (motion_blur_flag < 0) motion_blur_flag = 0;
+        if (dof_flag < 0) dof_flag = 0;
       } else if (pl == "mali-balanced") {
         if (!cli_aa_explicit) cli_graphics.aa = carview::modern::AaMode::kFxaaWorld;
         if (!cli_vrs_explicit) cli_graphics.vrs = true;
-        if (!cli_texcap_explicit) cli_graphics.texture_cap = carview::modern::TextureCap::kFull;
+        if (!cli_texcap_explicit) cli_graphics.texture_cap = carview::modern::TextureCap::k1024;
         if (!cli_scale_explicit) {
-          cli_graphics.scale = 0;
+          cli_graphics.scale = 1;
           cli_graphics.base_540p = false;
+        }
+        if (!cli_output_explicit) {
+          cli_graphics.upscaler = carview::modern::Upscaler::kCas;
+          cli_graphics.sharpening = 55.0f;
         }
         if (motion_blur_flag < 0) motion_blur_flag = 0;
         if (dof_flag < 0) dof_flag = 0;

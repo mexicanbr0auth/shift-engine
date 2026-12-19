@@ -437,7 +437,8 @@ void DriveSession::set_minimap(int height, bool force, int width_override) {
         int display_px = std::max(96, int(std::lround(180 * k)));
         if (touch_vis) {
           carview::TouchControls::hud_safe_rects(eff_w, eff_h, mm_safe, tach_safe,
-                                                 app.touch_controls.safe_insets(), app.touch_controls.scale());
+                                                 app.touch_controls.safe_insets(), app.touch_controls.scale(),
+                                                 app.touch_controls.hud_preset());
           display_px = std::max(96, int(std::lround(std::min(mm_safe.w() * eff_w, mm_safe.h() * eff_h))));
         }
         // Cap minimap CPU raster size (180 px on Android, 240 px on desktop); GPU bilinearly

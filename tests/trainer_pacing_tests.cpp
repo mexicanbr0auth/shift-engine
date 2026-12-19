@@ -544,8 +544,22 @@ void render_verification_screenshots() {
     ov.set_tab(carview::TrainerOverlay::Tab::kWorld);
     ov.move(5);  // highlight ANY CAR IN ANY EVENT
 
+    // Touch support: direct row selection (clamped) + tab/row/step hit zones.
+    ov.select_row(2);
+    check(ov.selected_row() == 2, "trainer select_row for touch");
+    ov.select_row(99);
+    check(ov.selected_row() == 5, "trainer select_row clamps to last World row");
+    ov.select_row(5);
+
     carview::ui::List list;
     carview::draw_trainer_ui4(list, float(W), float(H), ov, st, 5250000, 6, "user-modded");
+    bool has_tab = false, has_row = false, has_step = false;
+    for (const auto& hz : list.hits()) {
+      has_tab |= hz.group == carview::ui::kHitTab;
+      has_row |= hz.group == carview::ui::kHitRow;
+      has_step |= hz.group == carview::ui::kHitStepLeft || hz.group == carview::ui::kHitStepRight;
+    }
+    check(has_tab && has_row && has_step, "trainer draw registers touch hit zones");
     auto fb = make_backdrop(W, H, false);
     carview::ui::rasterize(list.items(), fb, W, H);
     write_png(out_dir / "s12_trainer_overlay.png", fb, W, H);
